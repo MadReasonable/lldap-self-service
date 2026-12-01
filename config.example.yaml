@@ -1,0 +1,239 @@
+# Example config for lldap-self-service.
+#
+# lldap-self-service serves a form where people create their own LLDAP
+# account. A signup creates the user in LLDAP with no password, gives them
+# the groups and attributes set under signup, and runs the password step,
+# which here asks LLDAP to email them the link its "Forgot your password?"
+# page sends, so they choose their own password. The README explains each
+# part in full; this file is a working starting point.
+#
+# As written, a signup gets no groups: it can sign in, but reaches no
+# application until an admin adds it to a group, and nothing is
+# ever deleted. It uses only LLDAP's built-in attributes, so nothing in
+# LLDAP's schema or groups changes. The commented cleanup section near the
+# end deletes signups an admin never approved, and the hooks section after
+# it runs custom commands around signups and deletions.
+#
+# Conventions:
+#   - Every optional key is shown commented out, at its default, or with an
+#     example where it has none.
+#   - Durations are Go durations, such as 30m or 168h; Go has no unit for
+#     days.
+#   - Group and attribute names match in any case, as LLDAP matches them.
+#   - No secret is written here: the LLDAP password is read from a file.
+#
+# `lldap-self-service setup-lldap -config FILE` creates in LLDAP the
+# attributes and groups the signup section names, if any, and
+# `lldap-self-service check -config FILE` checks the config, LLDAP, the
+# password step and every program the config runs, without serving.
+# `lldap-self-service show-config -config FILE` prints the config as the
+# service uses it, with every default filled in and marked.
+
+# 127.0.0.1 accepts connections from this host only, for a reverse proxy here
+# that terminates TLS. To be reached from a proxy on another host, listen on
+# an address it can reach, and list it under trusted_proxies. A change takes
+# effect on restart, not on a reload.
+#listen: 127.0.0.1:8080
+
+# HTTPS, served by the service itself, so it needs no proxy for TLS. The
+# certificate, with any intermediates after it, and its key, both PEM, are
+# read at start and on each reload (SIGHUP), so a renewal tool's deploy hook
+# only needs to reload the service. Relative paths are relative to this
+# file's folder.
+#tls:
+#  cert: tls/fullchain.pem
+#  key: tls/privkey.pem
+#  # both serves plain HTTP and HTTPS on listen; https redirects plain
+#  # requests to HTTPS; http serves no HTTPS even with a certificate.
+#  serve: both
+#  # HTTPS on an address of its own, leaving listen to plain HTTP.
+#  listen: 0.0.0.0:8443
+
+# Reverse proxies whose X-Forwarded-For header is believed, as addresses or
+# CIDR prefixes, so each person is limited by their own address. Without one,
+# every request through a proxy counts as the proxy's address.
+#trusted_proxies: [127.0.0.1]
+
+# The form's heading and page title.
+#title: Sign up
+
+lldap:
+  # LLDAP's web address, which serves the GraphQL API the service uses; not
+  # its LDAP port.
+  url: http://127.0.0.1:17170
+  # An LLDAP user in lldap_admin, since only LLDAP admins can create and
+  # delete users. A user of its own lets you tell the service's changes apart
+  # and change its password alone.
+  username: svc-signup
+  # A file holding that user's password, readable by the service only. Under
+  # systemd, a credential gives it one: point this at
+  # /run/credentials/lldap-self-service.service/<name>.
+  password_file: /etc/lldap-self-service/lldap-password
+  # Only for method form: LLDAP's LDAP port, where the service sets the
+  # password typed on the form. ldap:// sends it unencrypted, for LLDAP on
+  # this host or a private network; use ldaps://, with LLDAP's ldaps_options
+  # on, where it crosses a network.
+  #ldap_url: ldap://127.0.0.1:3890
+
+# How a new user, created with no password, gets a way to set one:
+#   lldap     LLDAP emails its own reset link; turn on its password reset
+#             with smtp_options.enable_password_reset in LLDAP's config.
+#   authelia  Authelia emails its password reset link; needs Authelia's
+#             address, as authelia.url or login_url.
+#   command   a custom command runs; see hooks below for what it gets.
+#   form      the person types it on the form, which then needs a password
+#             field; needs lldap.ldap_url. Nothing checks the email address.
+#   none      nothing; an admin sets the password.
+password:
+  method: lldap
+  # For method command: the program and its arguments, as a list, and how
+  # long it may run.
+  #command: [/usr/local/bin/send-welcome]
+  #timeout: 30s
+  # What a failure of the step does: undo deletes the new user, so the
+  # person can try again; keep leaves the user without a way to set a
+  # password. Not allowed with none.
+  #on_failure: undo
+
+# Only for method authelia.
+#authelia:
+  # Authelia's address as people use it, exactly as an authelia_url in
+  # Authelia's session cookie configuration, port included. Authelia builds
+  # the link in its email from the address it was called at, and refuses a
+  # reset requested at any other address. Leave it out to use login_url
+  # without its query.
+  #url: https://auth.example.com
+
+# The sign-in page the form links to. With method authelia, set either this
+# or authelia.url and the other follows; this one may carry where Authelia
+# sends people after signing in, as ?rd=, URL-encoded. Set both only for a
+# link to somewhere other than Authelia. With another method, leave it out
+# for no link.
+#login_url: https://auth.example.com/?rd=https%3A%2F%2Fapps.example.com
+
+# Limits on signup attempts, counted over a sliding window, per client address
+# and in total, so a script cannot fill the directory; an attempt over either
+# gets a "try again later" page. With method authelia, Authelia also limits
+# reset requests from one address, by default to 5 in 10 minutes, and every
+# request comes from this service.
+#limits:
+#  window: 1h
+#  per_address: 3
+#  total: 20
+
+signup:
+  # The user attribute cleanup counts age from, so cleanup requires it. Left
+  # out, no time is recorded. It is one of two kinds:
+  #   - an attribute of your own, such as signup-time. Each signup records
+  #     its time in it, and setup-lldap creates it, as a date and time.
+  #     Cleanup then never deletes a user without a time in it: accounts
+  #     made by hand, and signups from before it was set, are safe. LLDAP
+  #     accepts only letters, digits and dashes in a new attribute's name.
+  #   - creation_date, which LLDAP sets on every user. Nothing in LLDAP's
+  #     schema changes, but cleanup then applies to every account that
+  #     matches the pending rule, accounts made by hand included.
+  #time_attribute: signup-time
+  # Groups every signup joins; setup-lldap creates any that LLDAP lacks.
+  #groups: [pending]
+  # Attributes every signup gets, as name: value; setup-lldap creates any
+  # that LLDAP lacks, as text hidden from users. Create one in LLDAP first to
+  # give it another type.
+  #attributes:
+  #  approved: "no"
+  # The form's fields, in page order. Each names the LLDAP user attribute it
+  # fills, by LLDAP's name. The service handles user_id, mail, display_name,
+  # first_name, last_name and avatar itself, and fills any other attribute
+  # from a line of text; setup-lldap creates such an attribute if LLDAP lacks
+  # it. user_id and mail must both be listed, where they should appear, and
+  # are always required; so is password, with method form only, which asks
+  # for it twice. A label or hint left out is the field's usual one, and the
+  # page puts hints in parentheses. Left out, the list is the default form,
+  # shown here, with password last for method form:
+  #form:
+  #  - field: user_id
+  #  - field: display_name
+  #  - field: mail
+  #  - field: first_name
+  #    required: true
+  #  - field: last_name
+  # This one asks for a photo and a nickname, and no first or last name. A
+  # photo may be a JPEG or PNG of up to 10 MB, and is stored scaled to fit
+  # 512 pixels a side.
+  #form:
+  #  - field: user_id
+  #    label: Login name
+  #  - field: mail
+  #  - field: display_name
+  #  - field: nickname
+  #    label: Nickname
+  #    hint: What friends call you
+  #  - field: avatar
+  #    label: Photo of you
+
+# Cleanup deletes signups an admin never approved. It needs
+# signup.time_attribute set, above, and deletes a user only if the user has a
+# time in that attribute, longer ago than after, and still matches the
+# pending rule; approving someone is any change in LLDAP that makes the rule
+# false, such as adding them to a group. A member of one of LLDAP's own
+# groups (lldap_admin, lldap_password_manager, lldap_strict_readonly) is
+# never deleted. Left out, or with after set to 0 or -1, nothing is deleted;
+# a pending rule may stay in place then, and is ignored apart from a check of
+# its syntax.
+#
+# The rule is a list of conditions, combined with match: all (every one is
+# true) or any (at least one is). Each is true for a user who:
+#   in-group:NAME       is a member of the group NAME
+#   not-in-group:NAME   is not a member of NAME
+#   no-groups           is in no groups at all
+#   has:ATTR            has any value in the attribute ATTR
+#   lacks:ATTR          has no value in ATTR
+#   has:ATTR=VALUE      has VALUE in ATTR
+#   lacks:ATTR=VALUE    does not have VALUE in ATTR
+#
+# The service refuses to start if after is set without
+# signup.time_attribute; without conditions, which would delete every signup;
+# or if a user exactly as a signup creates them would not match the rule,
+# which would delete no one. Every group and attribute the rule names must
+# exist in LLDAP; until they do, cleanup deletes nothing.
+#
+# This one deletes signups still in no group a week after signing up:
+#cleanup:
+#  after: 168h
+#  pending:
+#    match: all
+#    if: [no-groups]
+#
+# Or, with several conditions: with the groups and attributes examples under
+# signup, above, this one deletes signups that after a week are still in
+# pending, or have not had approved set to yes.
+#cleanup:
+#  after: 168h
+#  pending:
+#    match: any
+#    if:
+#      - in-group:pending
+#      - lacks:approved=yes
+
+# Custom commands, run at points in a signup and a cleanup. Each is the
+# program and its arguments, as a list, run with no shell, and gets the user
+# as JSON on its standard input. Each may run for timeout, 30s by default,
+# and fails if it exits non-zero:
+#   signup.pre    runs before the user is created; a failure refuses the
+#                 signup, and the first line it prints is shown to the person
+#   signup.post   runs after a signup succeeds; on_failure keep (the
+#                 default) logs a failure, and undo deletes the user
+#   cleanup.pre   runs before cleanup deletes a user; a failure spares the
+#                 user until the next run
+#   cleanup.post  runs after cleanup deletes a user; a failure is logged
+# The cleanup hooks are ignored with cleanup off.
+#hooks:
+#  signup:
+#    pre:
+#      command: [/usr/local/bin/check-blocklist]
+#    post:
+#      command: [/usr/local/bin/notify-admins, --signup]
+#      timeout: 10s
+#      on_failure: keep
+#  cleanup:
+#    post:
+#      command: [/usr/local/bin/notify-admins, --deleted]

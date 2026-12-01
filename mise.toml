@@ -1,0 +1,9 @@
+# The toolchain this repo builds and tests with, for mise
+# (https://mise.jdx.dev): Go at the version go.mod requires, so a build
+# catches a use of anything newer. CI sets up the same version (test.yml).
+[tools]
+go = "1.25"
+
+[tasks.test-live]
+description = "The live tests, against a throwaway LLDAP, Authelia and Mailpit in Docker"
+run = "go test -count=1 ./internal/livetest -live.docker"

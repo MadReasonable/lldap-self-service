@@ -1,0 +1,18 @@
+# Changelog
+
+Before 1.0, a minor release can change config keys.
+
+## [0.1.0] - 2026-12-02
+
+The first release: a signup form that lets people create their own LLDAP account.
+
+### Added
+
+- A signup form whose fields are LLDAP attributes, `signup.form`, with a photo stored as LLDAP's `avatar`; a signup creates the user with no password and adds the groups and attributes the config names.
+- The password step, `password.method`: LLDAP's own reset email, Authelia's, a custom command, a password typed on the form and set through LLDAP's LDAP port, or nothing; `password.on_failure` says whether a failed step deletes the user.
+- Cleanup, which deletes signups that still match a pending rule of group and attribute conditions after `cleanup.after`.
+- Hooks, custom commands run before and after each signup and each deletion by cleanup.
+- HTTPS served by the service itself, `tls`: plain HTTP and HTTPS on one port, HTTPS only with plain requests redirected, or HTTPS on an address of its own.
+- Reloading the config and the certificate on `SIGHUP`, keeping the running config if the new one fails.
+- Limits on signup attempts per client address and in total, behind trusted reverse proxies.
+- The commands `serve`, `setup-lldap`, which creates the attributes and groups the config names in LLDAP, `check`, and `show-config`, which prints the config as the service uses it.

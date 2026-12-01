@@ -1,0 +1,52 @@
+# Authelia for the live tests' throwaway stack: it signs people in against
+# the stack's LLDAP and sends its mail to Mailpit. The secrets are fixed
+# test values, since the stack exists only while the tests run.
+
+server:
+  address: 'tcp://:9091/'
+  # Authelia requires an https address for itself; the tests make this
+  # certificate for auth.example.test each run, and only they trust it.
+  tls:
+    key: /certs/key.pem
+    certificate: /certs/cert.pem
+
+log:
+  level: info
+
+ntp:
+  disable_startup_check: true
+
+identity_validation:
+  reset_password:
+    jwt_secret: 'live-test-reset-jwt-secret-not-a-real-secret-0123456789abcdef'
+
+authentication_backend:
+  password_reset:
+    disable: false
+  ldap:
+    implementation: lldap
+    address: 'ldap://lldap:3890'
+    base_dn: 'dc=example,dc=com'
+    user: 'uid=admin,ou=people,dc=example,dc=com'
+    # The password comes from AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD.
+
+access_control:
+  default_policy: one_factor
+
+session:
+  secret: 'live-test-session-secret-not-a-real-secret-0123456789'
+  cookies:
+    - domain: 'example.test'
+      authelia_url: 'https://auth.example.test'
+
+storage:
+  encryption_key: 'live-test-storage-key-not-a-real-secret-0123456789'
+  local:
+    path: '/config/db.sqlite3'
+
+notifier:
+  smtp:
+    address: 'smtp://mailpit:1025'
+    sender: 'Authelia <authelia@example.test>'
+    disable_require_tls: true
+    disable_starttls: true

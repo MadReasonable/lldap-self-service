@@ -1,0 +1,485 @@
+# lldap-self-service design
+
+**Why lldap-self-service is built the way it is: the rules it keeps, the mechanisms behind them, and the approaches it rejected.**
+
+This document is for coding agents about to change the code; people should start with `ARCHITECTURE.md`, the map of the packages.
+The README says what it does and how to run it; this document assumes that and keeps the reasoning, including the alternatives that lost, so a change can keep the rules the rest of the code relies on.
+
+Facts marked "from source" were read from LLDAP 0.6.3's and Authelia 4.39.28's code; "unit tests" means covered by this repository's tests against fakes; "live tests" means covered by its live tests against those versions running (see "Live tests"), first run 2026-12-01.
+
+## Problem
+
+LLDAP holds users and groups, and Authelia signs people in against it, but neither lets a person create their own account: LLDAP has no signup, and Authelia has no registration.
+An admin creates each user and either passes on a password or sets a random one and has the person reset it.
+
+The missing piece is small: create the user, then start the reset that the admin would otherwise have started by hand.
+Authelia, and LLDAP itself, already own an email, a link and a page where a person chooses a password, so a signup service that reuses them needs no mail settings, no tokens and no password handling of its own.
+
+## Concept
+
+A signup is a user created in LLDAP, through its GraphQL API, with no password, followed by the password step, which gives the person a way to set one:
+
+1. create the user in LLDAP, with no password;
+2. add the groups the config names;
+3. run the password step, which `password.method` chooses: Authelia's reset email, LLDAP's own reset email, a custom command, the password typed on the form, or nothing.
+
+Hooks, custom commands, can run before and after a signup, and before and after each deletion by cleanup.
+
+The service keeps no state.
+Everything it knows about a signup is in LLDAP: the user, their groups, and an attribute recording when they signed up.
+
+Decided against, setting the password in the form: the service would handle passwords, and would need to prove the email address some other way before the account could be used; a reset link does both.
+
+## Architecture
+
+### The service and LLDAP
+
+The service signs in to LLDAP as a member of `lldap_admin`, because LLDAP lets only admins create and delete users (`create_user` requires the admin handler, from source).
+That account can change anything in the directory, so the service is shaped to make what it does with it predictable:
+
+- `serve` only creates users, adds them to the configured groups, sets the password of a user it just created with `password.method: form`, and deletes users it created; it never changes LLDAP's schema or groups.
+- `setup-lldap` is the only command that changes the schema or groups, and only to create what the config names and LLDAP lacks.
+  The smallest config names nothing, and uses only LLDAP's built-in attributes, so a first deployment changes nothing in LLDAP but the users it creates.
+- Cleanup deletes only users that carry the signup time attribute, which only this service sets.
+
+The command is named `setup-lldap`, since it is the one command that changes LLDAP, and the name says so.
+Decided against, `init`, its first name: in most tools `init` creates a config file or a project, not changes to another service.
+Decided against, `serve` creating missing attributes and groups at startup: it would save running `setup-lldap`, but a service that changes the directory's schema on its own is harder to audit, and a typo in the config would create a stray attribute or group instead of failing.
+
+LLDAP stores a refresh token in its database at every sign-in to `/auth/simple/login`, and issues tokens valid for a day (from source).
+The client keeps its token for 23 hours and signs in again then, or at once if LLDAP refuses the token, as it does after a restart with a new JWT secret; it retries a refused request once.
+A sign-in per request would add a refresh token to LLDAP's database for every signup (unit tests).
+
+### The password step
+
+The password step is everything between a user existing with no password and the person being able to sign in.
+Authelia's reset was the first and only one; an installation without Authelia, or one that gives out passwords some other way, had no use for the service, so the step became a choice of methods:
+
+- `authelia`, Authelia's reset email (see "The service and Authelia");
+- `lldap`, LLDAP's own reset email (see "The service and LLDAP's reset");
+- `command`, a custom command (see "Programs and hooks"), which can do anything the first two cannot, such as mail of its own or a ticket for an admin;
+- `form`, the password the person types on the form, set through LLDAP's LDAP port (see "The service and LLDAP's LDAP port");
+- `none`, which leaves the account for an admin to give a password, for an installation that approves every signup by hand.
+
+`password.Step` is the interface the signup calls, with one implementation per method, so `Signup` does not know which method runs.
+Only the two email based methods, `lldap` and `authelia`, prove that the person owns the address; with `command` that is the program's job, and with `form` and `none` nothing proves it.
+
+`password.method` has no default.
+Decided against, defaulting to `authelia`: a config without the key would then need Authelia, and a config naming only `lldap.url` would fail with a message about `authelia.url`, a setting the installer never chose.
+
+What a failed step does is `password.on_failure`, `undo` by default.
+`undo` deletes the user, as every failure did before, so the person can try again; `keep` leaves the user with no way to set a password, for an installation where an admin would rather fix the account than lose the signup.
+A kept user keeps its username, so the person cannot sign up again with it until an admin gives it a password or deletes it, or cleanup deletes it; the page tells the person setting up the password failed.
+`on_failure` applies to every method but `none`, which cannot fail, so the Authelia rate limit, an LLDAP mail failure and a failed program all follow it.
+
+Every key under `password` must be one the chosen method uses, and `authelia.url` is allowed only with `authelia`, so a setting that would do nothing is an error at startup.
+`authelia.url` was also the form's sign-in link, which every method needs and only Authelia's address could give; the link is now `login_url`, and with a method other than `authelia` it has no default, so the page shows no link unless it is set (the project was unreleased, so the change of config was not kept compatible).
+Decided against, keeping `authelia.url` as the link for every method: a config with `method: lldap` and an `authelia` section would read as if Authelia were used.
+
+With `authelia`, Authelia's address is both where the service asks for a reset and, usually, where people sign in, so either key fills in for the other: `login_url` defaults to `authelia.url`, and `authelia.url` to `login_url` without its query and fragment.
+The query is dropped because a link to Authelia's sign-in page may carry where to send people afterwards, as `?rd=`, which is no part of Authelia's address; the path is kept, for an Authelia served under one (in the code; the live tests serve Authelia at the root only).
+Both are set only when the link goes somewhere other than Authelia, such as a homepage in front of it, or the sign-in page of an app that checks LLDAP itself.
+If `login_url` is such a page and `authelia.url` is left out, the service calls that page as Authelia; `check` reports it unless the page also answers Authelia's health check, `/api/health`, with status 200, and every signup fails until `authelia.url` is set.
+Decided against, one key, `login_url`, that is also Authelia's address with the `authelia` method: the form's link could then never go to a page other than Authelia's.
+
+The done page says what happens next for each method: check your email for `authelia` and `lldap`, sign in with the password you chose for `form`, an account with no password yet for `none`, and a plain "created" for `command`, whose program knows what it did and can say so (see "Programs and hooks").
+
+### The service and Authelia
+
+With `password.method: authelia`, the service calls `POST /api/reset-password/identity/start` with the username, as Authelia's reset page does.
+Three facts about that endpoint shape the design (from source and live tests):
+
+- Authelia builds the link from the address it was called at, so the service must call it at the address people use. `authelia.url` is that address, or `login_url` without its query if `authelia.url` is left out (see "The password step"), so it is one setting rather than an internal and a public one.
+- Authelia accepts the request only at an address that matches an `authelia_url` in its session cookie configuration, port included, and answers `KO` with "Operation failed" otherwise, before looking up the user.
+  The live tests first called it at `https://auth.example.test:<port>` against an `authelia_url` with no port and got exactly that, so the service's error for a `KO` names this as the thing to check.
+- Authelia answers OK whether or not it found the user, so that its reset page cannot be used to probe for usernames.
+  The service cannot tell a sent email from a user Authelia could not find, such as one its `users_filter` excludes; the README warns against that filter for this reason.
+
+Authelia's default rate limit for this endpoint is 5 requests in 10 minutes, then 10 in 15 and 15 in 30, per client address (from source, 4.39.28; rate limits are new in 4.39).
+Every request comes from the service's address, so the limit applies to all signups together.
+The service treats Authelia's 429 as its own outcome, `reset-limited`, undoes the signup and asks the person to try again in a few minutes.
+
+Decided against, forwarding the person's address to Authelia in `X-Forwarded-For` so its limit counts per person: it depends on how the proxies in front of Authelia handle the header, and the service's own limits already count per person.
+
+Authelia's reset link is valid for 5 minutes by default, set by `identity_validation.reset_password.jwt_lifespan` (from source).
+The service cannot change it, so the README tells installers to raise it, and the page shown after a signup says how to ask for a new link.
+
+### The service and LLDAP's reset
+
+With `password.method: lldap`, the service calls `POST /auth/reset/step1/{user_id}`, the endpoint LLDAP's "Forgot your password?" link calls (LLDAP 0.6.3, from source; the live tests cover the email and its link, not the 404, the 500 or the expiry):
+
+- It needs no sign-in, so the service sends no token.
+- LLDAP sends the email with its own SMTP settings, and builds the link from its own `http_url` setting, not from the address it was called at, so `lldap.url` can stay an internal address.
+- It answers 200 with no body whether or not it found the user, as Authelia does; 404 when `smtp_options.enable_password_reset` is off; and 500 with the reason when the email cannot be sent.
+- Its link is valid for 10 minutes, fixed in LLDAP's code, and leads to LLDAP's web interface, where the person chooses a password.
+- It has no rate limit of its own.
+
+`check` finds out whether the reset is on by asking for a reset of a user ID no user can have, `lldap-self-service check@example.invalid`: LLDAP looks a reset up by user ID or email, and this is neither a username the form accepts nor an address that receives mail, so LLDAP answers 200 and sends nothing if the reset is on, and 404 if it is off.
+
+LLDAP's web interface is often kept for admins, which is why `authelia` came first; an installation that uses LLDAP's reset lets people reach that page.
+
+### The service and LLDAP's LDAP port
+
+With `password.method: form`, the person types a password on the form, and the service sets it.
+LLDAP's web API never takes a password in plain form: `/auth/opaque/register/start` and `finish` take only the messages of OPAQUE, a protocol in which the client derives what LLDAP stores, so LLDAP never sees the password (LLDAP 0.6.3, from source).
+Its LDAP port takes the standard Password Modify operation (RFC 3062) with the password in plain form, and runs OPAQUE's client side itself, so the service uses that, through `go-ldap`, at `lldap.ldap_url` (from source; live tests).
+Decided against, running OPAQUE in the service: LLDAP uses opaque-ke 0.7 with Ristretto255, TripleDH, SHA-512 and Argon2id at 50 MB, and no Go library matches that suite, so the service would carry its own implementation of a cryptographic protocol to save one config key.
+Decided against, a hand-written LDAP client: a bind and one operation are about 150 lines of BER, but `ldaps://` and the replies' error cases make `go-ldap` the smaller risk.
+
+Each password opens a connection of its own, reads the base DN from the root DSE, binds as `lldap.username` with the same password file, sends the operation, and closes.
+LLDAP names users `uid=ID,ou=people,BASE`, with BASE its `ldap_base_dn` setting, and answers the root DSE before a bind, so the config needs no base DN (from source; live tests).
+An admin may set any user's password; a member of `lldap_password_manager` may set any but an admin's (from source).
+`check` and `serve`'s startup warning connect and bind the same way, without setting anything.
+
+`ldap://` sends the password unencrypted, so it suits LLDAP on the same host or a private network, and `ldaps://`, which LLDAP serves when `ldaps_options` is on, is for a password that crosses a network; the service checks an `ldaps://` certificate against the system's trusted roots and the URL's host (live tests).
+A certificate from a private CA needs that CA among the system's roots; on Linux, `SSL_CERT_FILE` names a bundle to use in place of the system's, which is the way to give the image one; it replaces the bundle for every TLS connection, so it must also hold the CAs for Authelia's address, if that is HTTPS.
+Decided against, an `lldap.ca_file` key: `SSL_CERT_FILE` already does it for every TLS connection the service makes, and a key would cover only this one.
+A failed password step, from an LDAP port that does not answer, a wrong admin password or a certificate that does not match, is reported by `check` and undoes the signup as every method's failure does (live tests).
+Decided against, a default from `lldap.url`'s host with port 3890: the LDAP port is often on another address or not published, and a guess would send a password somewhere the installer never named.
+
+The form's password is a `password` entry in `signup.form`, required in the list with `form` and refused with any other method, so the installer places it like any other field; the default form ends with it.
+Decided against, adding the fields after the listed ones by itself: the installer could not place them, and `signup.form` would no longer be the complete list of what the page asks.
+It is not an attribute: LLDAP keeps passwords apart from attributes, and the entry shows a password box and a "Repeat password" box, named `password_repeat`, which no attribute can be, since LLDAP refuses an underscore in a new attribute's name.
+The service checks the two boxes match and the password has at least 8 characters, the minimum LLDAP's own pages and its `set-password` tool require; LLDAP's LDAP port checks no length (from source).
+The password is taken as typed, spaces at either end included, unlike every other field (live tests).
+It is kept out of the submission's values, so a page shown again after an error never sends it back to the browser, and `command.Input` carries it in a field that is never encoded, so no hook or program is given it (unit tests).
+With `form`, the email field has no hint, since its usual hint says a password link is sent there.
+
+Nothing checks the email address with `form`, which is what lets an installation with no real email use it.
+Someone can sign up with an address that isn't theirs; LLDAP allows each address on one account, so its owner can't sign up, and can take the account over through "Forgot your password?".
+The README says so beside the method, and approval through groups, with cleanup, still decides what a signup reaches.
+
+### Signups are all or nothing
+
+A signup either completes or leaves nothing behind.
+If adding a group, the password step or the post hook fails, the service deletes the user it just created, with a context of its own so a person closing the page does not stop the deletion (unit tests).
+Without this, a failed signup would leave a user with no password whose username nobody could take again.
+The exception is a password step or post hook whose `on_failure` is `keep`, which the installer chose for that step; adding groups is part of creating the user, so it is always undone.
+
+The signup groups are looked up before the user is created, so a missing group fails the signup with nothing to undo.
+The username and email address are checked before creating, so the form can say which one is taken; LLDAP's unique index on lower-cased email (from source) still catches a race between two signups, as a `failed` outcome.
+LLDAP's `mail` filter compares its lower-cased copy of each address with the lower-cased value (from source), so an address that differs only in case from an existing one gets the dialog below; the address is stored as typed.
+
+### Revealing that an email address has an account
+
+An email address that already has an account gets a dialog pointing to the sign-in page, if `login_url` gives one, because that person most likely forgot they had signed up and needs to sign in or reset a password.
+The dialog is an `<dialog open>` element with a `<form method="dialog">` Cancel button, so it closes without a script, which the page's Content-Security-Policy forbids; an open dialog without a script is not modal, so the page gives it a shadow in place of a backdrop.
+
+The dialog tells anyone who types an address whether it has an account, which Authelia's reset page deliberately does not.
+Decided against, showing the same "check your email" page for a taken address and sending that account's reset link instead: the username gives it away, since a second signup with the same username finds it taken only if the first one created an account.
+Hiding both would mean verifying the address before creating anything: the form always answers "check your email", and the email holds either a link that finishes the signup or a pointer to the existing account.
+Authelia only emails users that exist, so that needs mail settings and signed links of the service's own.
+Decided: the service does not verify an address before creating the account, which would need mail settings of its own.
+Invites are to come later instead (see "Open decisions"), and `password.method: form` lets an installation on a closed network, with no real email, start without any mail at all.
+
+### The form's fields
+
+The form is an ordered list, `signup.form`, and each entry's one key, `field`, names the LLDAP user attribute it fills, by LLDAP's own name.
+In LLDAP every value a user has is an attribute (LLDAP 0.6.3, from source): `user_id`, `mail` and `display_name` are hardcoded, `first_name`, `last_name` and `avatar` are attributes LLDAP creates in every database, and an admin adds the rest.
+The service handles those six by name, with the username rule, the address check, the display name's default, the photo and the browser's autofill hints, and fills any other attribute from a line of text.
+So a built-in attribute and an installer's own are written the same way, and an admin who knows LLDAP's schema reads the config without a translation.
+
+Decided against, separate keys for the two kinds, `field: email` for an attribute the service handles and `attribute: nickname` for the rest, the first design: the split was this project's own, and its names for the built-in ones, `username` and `email`, were not LLDAP's.
+`username` and `email` are refused with LLDAP's names in the error, not accepted as aliases, so each field has one name; without that refusal they would read as new text attributes that `setup-lldap` would create.
+Decided against, choosing each field's input by the attribute's type in LLDAP's schema, so that any `JPEG_PHOTO` attribute got a photo upload: the form's shape would then depend on LLDAP's schema at runtime, which `serve` does not require to be right at startup.
+
+Left out, the list is the default form.
+The username and the email address, `user_id` and `mail`, must be in every list and cannot be optional: LLDAP cannot create a user without them, the reset email has nowhere else to go, and their place in the list is their place on the page, so they are not added silently.
+The page adds the parentheses around a hint, so every hint looks the same whoever wrote it.
+Each field's input on the page is named by its attribute, lower-cased; LLDAP keeps attribute names unique regardless of case, so no two fields share an input.
+
+Each attribute has one source.
+The service refuses to start if a field fills an attribute that `signup.attributes` or `signup.time_attribute` also sets, and, with cleanup on, if a field fills an attribute the pending rule tests: a person could otherwise approve their own signup by typing `yes` into a field named `approved`.
+A field may not name `uuid`, `creation_date`, `modified_date` or `password_modified_date`, which LLDAP sets itself.
+
+A text field is a line of up to 100 characters, stored in a text attribute that `setup-lldap` creates if LLDAP lacks it.
+Decided against for now, typed inputs such as numbers, dates or a choice from a list: each needs its own input and validation, and none has been asked for.
+Decided against, the names `schema` and `login-schema` for the list: the docs use "schema" for LLDAP's attribute schema, which `setup-lldap` changes and this list does not, and the form is for signing up.
+The list sits under `signup` so that a later self-edit page can take a list of its own, `edit.form`, in the same shape.
+
+### The photo
+
+LLDAP's built-in `avatar` attribute is a JPEG, sent to its API as base64 (live tests).
+A phone photo is several megabytes and thousands of pixels a side, so the service accepts a JPEG or PNG of up to 10 MB and 50 megapixels, scales it to fit 512 pixels a side without enlarging or cropping, turns it upright, and stores the result as a JPEG.
+Scaling uses `golang.org/x/image/draw`, the Go team's image module and the project's second dependency; it adds about 270 KiB to a binary of about 10 MB (measured 2026-12-01).
+The module is pinned at v0.45.0, the newest release that builds with Go 1.25; later ones require Go 1.26.
+
+Cameras store a photo as the sensor saw it and record how to turn it in the EXIF orientation tag, which Go's decoder does not apply, so a portrait phone photo would be stored on its side; the `avatar` package reads that one tag itself and applies it.
+A PNG's transparent areas become white, since JPEG has no transparency.
+
+The upload's header is checked with the other fields, which is cheap; decoding and scaling, the one costly step, happen only after the signup limits have counted the attempt.
+The form is a file-upload form only if it has the photo field, and a request larger than the form's text plus one photo is refused unread.
+
+Decided against, storing the upload as it came, JPEG only and within a size limit: no library, but most phone photos would be refused.
+Decided against, cropping to a square: where to crop is a choice about someone's face that a server cannot make.
+
+### Names
+
+Of the default form's names, only the first name is required: not everyone has a last name, and a blank display name becomes the username as typed, as it does on a form without the display name field.
+The username is stored lower-cased, as LLDAP stores user IDs, but the display name keeps the capitals the person typed, so `AliceB` signs in as `aliceb` and is shown as `AliceB`.
+The default is applied only when the user is created, so a form shown again after an error keeps the display name field blank as the person left it.
+The field shows the username as its placeholder, so a blank field shows what it will become: the server sets it when it shows the form again, and a small inline script keeps it in step with the username field while the person types.
+The page's Content-Security-Policy allows that one script by its SHA-256 hash and no other, and a unit test checks that the script the page sends matches the hash; without scripts the form works the same, without the live placeholder.
+The display name is LLDAP's `displayName`, which Authelia sends to applications as the `name` claim; the first and last names are LLDAP's built-in `first_name` and `last_name` attributes, sent as attributes because LLDAP 0.6.3 deprecates the `firstName` and `lastName` fields of `createUser` (from source).
+Names need not be unique, since people share them.
+
+The username field is marked `autocomplete="off"`, not `username`.
+On a signup form, a browser fills a `username` field with the identity it has saved for the person, often an email address, which never passes the username rule (seen with Chrome, 2026-12-01).
+Some browsers ignore `off`; the field's hint and its error message then say what a username may contain.
+
+### Limits and cross-site posts
+
+The service counts attempts in a sliding window, per client address and in total.
+Only allowed attempts are recorded, so memory is bounded by the total limit whatever the number of addresses.
+Every attempt that passes form validation counts, including ones refused as taken, so the form cannot be used to check usernames quickly.
+
+Behind a proxy, the client address is the last `X-Forwarded-For` entry that is not a trusted proxy, because each proxy appends the address it received the request from and anything to its left may have been written by the client.
+
+The handler refuses cross-origin form posts with Go 1.25's `http.CrossOriginProtection`, which is why the module requires Go 1.25.
+Without it, any website could make its visitors' browsers submit signups, each from a different address, past the per-address limit.
+
+Decided against, a CAPTCHA: it needs a third-party service or a puzzle of our own, and the limits bound what a script can do.
+
+### Starting despite unready backends
+
+`serve` refuses to start only on what the config itself gets wrong: unknown keys, bad values, a pending rule that contradicts the signup settings, an unreadable password file or certificate.
+What needs LLDAP, Authelia or a program to be up and current is a warning at startup instead: whether they answer, whether LLDAP has the groups and attributes the config names, whether LLDAP's password reset is on with the `lldap` method, and whether each program the config runs exists.
+Those can change while the service runs, in either direction, so refusing to start on them would only move the failure: a service started a second before LLDAP would stay down, and one started while LLDAP was up would not notice it change.
+
+While one of them is wrong, signups fail with the generic error and log why, and each cleanup run checks LLDAP against the config, as `check` does, before deleting anything.
+`check` reports the same problems as errors and exits non-zero, so an installer still sees them before starting the service.
+
+Decided against, refusing to start and leaving the retry to systemd: it makes the service's own start order depend on LLDAP's, which a unit can order on one host but not across hosts, and it gives a cleanup rule no protection against LLDAP changing after startup.
+
+### Serving HTTPS
+
+The service serves HTTPS itself, from a certificate and key the config names, as ai-model-facade does, so an installation without a TLS proxy can still put the form behind TLS, and the config keys are the same: `tls.cert`, `tls.key`, `tls.serve` and `tls.listen`.
+One address serves plain HTTP and HTTPS: every TLS connection starts with the byte 0x16, the handshake record's type (RFC 8446, 5.1), which no HTTP request line starts with, so `internal/listen` hands each connection to the plain or the TLS server by its first byte.
+`internal/listen` is ai-model-facade's `internal/gateway/listeners.go`, copied.
+Decided against, a module both projects import: a third repository, and a dependency, for one small file that rarely changes.
+
+`tls.serve: https` answers plain HTTP with `308` to the same URL under `https://`, because `308`, unlike `301`, keeps a `POST` a `POST`, so a form posted over plain HTTP is not silently turned into a page load.
+`tls.listen` gives HTTPS an address of its own; then `listen` refuses a TLS handshake, and a plain request to `tls.listen` is redirected to itself.
+`tls.serve: http` with `tls.listen` is an error, as is a `tls.serve` that serves HTTPS with no certificate, since each would do nothing.
+
+The certificate is read by `serve` and `check`, not by the config package, so `show-config` and `setup-lldap` work for a user who cannot read the key.
+Its paths are relative to the config file's folder, where a deployment keeps it.
+
+### Reloading the config
+
+`serve` reloads its config on `SIGHUP`, as ai-model-facade does, so a renewed certificate and a changed config both apply without a restart; certbot's and acme.sh's deploy hooks, and systemd's `ExecReload`, already send it.
+Decided against, a restart to pick up a renewed certificate: it drops the requests in flight, and a renewal tool would need the rights to restart the service.
+Decided against, watching the certificate's files and reading them when they change: it covers the certificate only, and a renewal writes two files that a watcher could read halfway.
+
+A reload builds a complete instance from the files, `serve.Instance`: the config, the LLDAP password, the certificate, the clients, the password step, the form and cleanup.
+Only if every part builds does it replace the running one, through an atomic pointer that every request and every TLS handshake reads, so requests in flight finish on the instance that took them, and a config that fails to load changes nothing.
+`listen` and `tls.listen` are bound once, at start, so a change to either is logged and waits for a restart; everything else changes.
+The limiter carries its counts to the new instance unless the limits changed, so a reload does not reset them; cleanup's goroutine belongs to its instance and stops when it is replaced.
+
+## Pending signups and cleanup
+
+### The model
+
+Cleanup deletes a user only if all three hold: the user has a time in the attribute `signup.time_attribute` names, that time is older than `cleanup.after`, and the user matches the pending rule.
+
+An attribute of the installer's own is what keeps cleanup away from accounts created by hand, because only the service sets it.
+The installer may instead name `creation_date`, LLDAP's own record of when a user was created: cleanup then needs no change to LLDAP's schema, but every user has that date, so the pending rule alone decides, and an admin who put an existing user into a pending group, or created a user and had not yet given them a group, could have that user deleted.
+The choice is the installer's, made by the name the key is given, and the README states what each means; a signup does not set `creation_date`, and `setup-lldap` does not create it.
+Decided against, the other dates LLDAP keeps, `modified_date` and `password_modified_date`: neither is an age since signing up.
+LLDAP's API returns `creation_date` with each user, with fractions of a second, in a form the same parsing reads (live tests).
+
+Whatever the rule and the attribute, cleanup never deletes a member of `lldap_admin`, `lldap_password_manager` or `lldap_strict_readonly`, the groups LLDAP creates for itself: a rule broad enough to match the accounts that run the directory is a mistake, and deleting them would lock everyone out.
+
+The attribute is optional, and has no default: `signup.time_attribute` names it, a signup records its time whenever it is named, with or without cleanup, and cleanup refuses to start without it.
+Unset, the service needs no change to LLDAP's schema, which makes trying it a smaller step.
+Naming it before turning cleanup on means earlier signups are covered when cleanup starts; a signup from before it was named has no time, so cleanup never deletes it, which fails toward keeping an account.
+
+Decided against, setting the attribute on every signup under a default name, the first design: every installation needed a schema change before its first signup.
+Decided against, a `cleanup.time_attribute` key used only with cleanup: the time could then never be recorded without also deleting accounts, and what a signup sets would depend on a section that is otherwise about deleting.
+Decided against, a default name applied when cleanup is on: one fewer key to set, but a config would then change LLDAP's schema through a name it never mentions.
+
+Approval is whatever makes the rule false, done in LLDAP as usual.
+Decided against, an approval command or page in the service: it would be a second place to approve someone, which could disagree with the first.
+
+### The rule
+
+The rule is a list of conditions on groups and attributes, combined with `all` or `any`, from the cases an installer is likely to want: a pending group, no groups at all, the lack of a particular group, an attribute with or without a particular value.
+
+Decided against, fixed modes such as "pending group" or "no groups": each new case would be a new mode, and the conditions cover the modes and their combinations.
+Decided against, nested expressions: they need a syntax and a parser, and a setup that seems to need nesting can usually give signups a group or attribute of their own to check for.
+
+Group and attribute names are compared without regard to case, because LLDAP treats them that way: it indexes group names by a lower-cased copy that must be unique, and filters by it (from source).
+A config that names `Pending` therefore refers to an existing `pending`, and `setup-lldap` creates no second group, which LLDAP would refuse.
+The `directory` package holds the rule: one function, `NameKey()`, and the three types every group or attribute lookup goes through, `GroupIDs`, `AttributeSchemas` and `AttributeValues`, so no other code compares names or needs to know how the lookups are keyed.
+Usernames follow LLDAP's rule for user IDs, which are stored lower-cased, and email addresses LLDAP's own lower-cased lookup; neither is a group or attribute name.
+
+### Checks that make a wrong rule fail rather than delete
+
+A cleanup rule that is wrong deletes accounts, so the service refuses to start, naming the key, if:
+
+- cleanup is on with no `signup.time_attribute`, since cleanup counts age from it and deletes nobody without it;
+- cleanup is on with no conditions, which would delete every signup older than `cleanup.after`, approved or not;
+- the rule does not match a user exactly as a signup creates them, which would mean cleanup can never delete anyone.
+
+With cleanup off, a pending rule may stay in the config and is ignored, so `cleanup.after` alone turns cleanup on and off, and a config can show its rule before using it.
+Its syntax is still checked, the `match` value and the form of each condition, so a typo does not wait unnoticed for the day cleanup is turned on; nothing else is: it needs no `signup.time_attribute`, need not match a new signup, and the groups and attributes it names need not exist in LLDAP.
+Decided against, refusing a rule with cleanup off because it would do nothing, the first design: turning cleanup off meant deleting or commenting out the rule.
+Decided against, not reading an ignored rule at all: a malformed rule would load, and fail only when cleanup was turned on.
+
+A group or attribute that the rule names must also exist in LLDAP, since a misspelled group in `not-in-group:` matches every signup.
+That can only be checked with LLDAP up, and can change while the service runs, so it is not a reason to refuse to start (see "Starting despite unready backends"); instead each cleanup run checks it, as `check` does, and deletes nothing if it fails.
+`setup-lldap` does not create the groups and attributes that only the rule names, for the same reason: a name that does not exist is more likely a typo than a new group.
+
+### Cleanup ages
+
+`cleanup.after` is a Go duration; unset, `0` and `-1` all mean no cleanup, so a config can say "never" explicitly.
+Any other negative value is an error, because it could be read as never or as at once.
+Go's duration syntax needs a unit for every value but `0`, so `-1` is accepted by the config's own parser.
+Decided against, a day unit: durations would then mean something different here than in any other Go tool.
+
+Cleanup runs when `serve` starts and then every hour, or every `cleanup.after` if shorter.
+Decided against, a separate `cleanup` command for a timer: it would be a second process to install for a feature that is one loop inside `serve`.
+Cleanup reads every user to find those with the signup time attribute, because LLDAP's filters cannot test whether an attribute is present; that is one request per run, sized for directories of people, not of machines.
+
+## Programs and hooks
+
+### The model
+
+A custom command can run at five points: as the `command` password step, and as a hook before and after a signup (`hooks.signup.pre` and `post`) and before and after each user cleanup deletes (`hooks.cleanup.pre` and `post`).
+All five are the same `Command`, run the same way with the same input, and differ only in what their failure does.
+
+Each hook is an explicit point, named pre or post, because what a failure does depends on whether the user exists yet.
+
+### Running a program
+
+The config gives a program as a list, the program and its arguments, and the service runs it directly, with no shell.
+Decided against, a string run by a shell: a shell would read the string's quoting and expansions, and a value from the form passed in it could become shell syntax.
+
+The program gets the user as one JSON object on its standard input: the event, the user, and in a signup the client address the limits count.
+The user has the same shape at every point: in a signup as the service creates them, in a cleanup as they are in LLDAP, with attribute names lower-cased and each attribute a list of values, as LLDAP's own attributes are.
+The avatar is left out, since it is a photo of up to tens of kilobytes that a program has no need of to act on the user.
+Decided against, environment variables: a value may have any characters a form field allows, an attribute may have several values, and an environment cannot carry a list without a format of its own.
+The program inherits the service's environment, as any child process does, so a systemd credential directory or `PATH` reaches it.
+
+A program succeeds by exiting 0 within its timeout, 30 seconds unless the config gives one.
+At the timeout the service kills the program's process group, not only the program: a script killed alone leaves the programs it started running, holding its output open, and a hook that hangs on every signup would leave one behind each time (unit tests).
+The group is a Unix process group; elsewhere only the program is killed, through exec's own cancel.
+A signup's programs run with a context detached from the request, so a person closing the page does not stop one halfway through sending mail; the timeout still bounds it.
+
+Standard error is kept, up to 4 KiB, for the log line when the program fails.
+
+### Messages for the person
+
+The first non-blank line a program writes to standard output is a message for the person signing up, shown where that program decides what they see: when the pre hook refuses a signup, and whenever the password program runs, since only it knows what it did, such as "Your password is on its way by post."
+The page shows it as text, through the template's escaping, with control characters removed and cut to 200 characters.
+A program that prints nothing leaves the page's own text.
+
+Decided against, a message from the post hook: it runs after the password step has already decided what the page says, and two programs would then compete for one message.
+Decided against, a message from the cleanup hooks: nobody is on a page to see it.
+
+### What a failure does
+
+Each point's failure follows from whether the user exists yet:
+
+- `hooks.signup.pre` runs before anything is created, after the username and email are found free, so a failure refuses the signup and leaves nothing to undo; its outcome is `refused`, with status 403.
+- The password program fails as any password step does, following `password.on_failure`.
+- `hooks.signup.post` runs only after a password step that succeeded, and its failure follows its own `on_failure`, `keep` by default: the person already has their link, and a post hook is typically a notification, whose failure should not take the account away; `undo` is there for a post hook that sets something up the account cannot work without.
+- `hooks.cleanup.pre` runs before each deletion, and a failure spares that user until the next run, which tries again; its outcome is `spared`.
+- `hooks.cleanup.post` runs after the user is deleted, so a failure can only be logged.
+
+Only `hooks.signup.post` takes `on_failure`; on the others it is an error at startup, since their failures can only do one thing.
+
+The cleanup hooks run once per user, not once per run, so a program can undo for each user what its signup counterpart set up.
+With cleanup off they are ignored, as the pending rule is, and only their syntax is checked, so cleanup can be turned on and off with `cleanup.after` alone.
+
+### Programs that are missing
+
+Whether a program exists can change while the service runs, so a missing one is not a reason to refuse to start (see "Starting despite unready backends").
+`check` reports each program it cannot find, `serve` warns, and a signup or cleanup that reaches a missing program fails at that point as if the program had.
+
+## Configuration
+
+The config is one YAML file, read strictly, so a misspelled key is an error rather than a setting that does nothing.
+YAML because the condition lists and nested cleanup settings read naturally in it, and installers already write Authelia's configuration in it.
+Decided against, TOML, which LLDAP uses: lists of conditions under nested tables read worse.
+Decided against, JSON: it has no comments.
+The library is `go.yaml.in/yaml/v3`, the YAML organization's continuation of `gopkg.in/yaml.v3`.
+
+Several settings depend on others: a default taken from another key, a key allowed only with one method, a section ignored while cleanup is off.
+Each such rule is enforced with an error that names it, but a reader of a short config cannot see what it leaves to them, so `show-config` prints the config as the service uses it: every setting that has a value, each value the file leaves out marked as a default or as taken from another key, and each ignored setting marked.
+Its output loads as a config with the same settings, which a unit test checks for configs of each kind, so outputs can be compared, and one can be saved as the config.
+`Parse` keeps the file's YAML tree beside the config it decodes, which is how the printer tells a value the file gives from a default.
+It is a command of its own, not a flag on `check`: `check` contacts LLDAP and can fail on what is outside the file, while `show-config` reads only the file, so it works wherever the file can be read.
+
+The only flag is `-config`, so each setting lives in one place.
+Secrets are read from files the config names, never written in it, so the config can be shown or committed, and systemd credentials can supply the files.
+
+## Implementation notes
+
+The command is `cmd/lldap-self-service`, which reads its flags and runs `serve`, `setup-lldap`, `check` or `show-config`; each part is a package under `internal/`, so code outside the module cannot import it:
+
+- `directory`: LLDAP's users and schema as the service sees them, and its rules for their names;
+- `lldap` and `authelia`: the two clients, `lldap` with LLDAP's LDAP port for setting passwords;
+- `config`: the config file and its form fields;
+- `pending`: the pending rule;
+- `command`: running a program, with `command_unix.go` killing its process group;
+- `password`: the password step's methods;
+- `avatar`: the photo;
+- `signup`: the form, its page and its limits;
+- `cleanup`;
+- `setup`: `setup-lldap` and `check`;
+- `listen`: plain HTTP and HTTPS on one address;
+- `serve`: building an instance from the config files, serving it, and reloading it;
+- `testkit`: the fakes and helpers the tests share;
+- `livetest`: the live tests.
+
+Each package imports only packages listed before it, `testkit` and `livetest` aside, so there are no import cycles.
+The layout mirrors ai-model-facade's, `cmd/` for the command and `internal/` for its parts.
+Decided against, keeping `main` in the module's root, as Go's guide to module layout suggests for a single command: the two projects read the same way with `cmd/`, which also leaves room for a second command, such as a self-edit service.
+
+An interface lives with the code that uses it, as Go prefers: `signup.Directory`, `cleanup.Directory` and `setup.Schema` are the parts of LLDAP each needs, which `*lldap.Client` implements and the tests replace with `testkit.Directory`.
+`password.Step` is the exception, defined beside its five implementations, since the step is that package's subject; `testkit.Step` replaces it in the tests.
+The config describes a program as `config.CommandConfig`, the YAML's shape, and hands the runner a `command.Command`, so `command` knows nothing of the config file.
+The clients are tested against `httptest` servers that answer as LLDAP 0.6.3 and Authelia 4.39.28 do, from source, and programs are tested as shell scripts the tests write.
+
+The page is one embedded template with no external files, and one inline script that the Content-Security-Policy allows by its hash, with nothing else allowed, so the form works with any proxy and needs no static files.
+
+### Live tests
+
+The unit tests' fakes encode what was read from LLDAP's and Authelia's source, so they can only confirm that reading; the default attribute name `signup_time` passed every unit test and was refused by the first real `setup-lldap`, since LLDAP accepts only letters, digits and dashes in a new attribute's name.
+The package `internal/livetest` runs the same code against a real LLDAP and Authelia, and the fake refuses whatever the real LLDAP was seen to refuse.
+
+There are two targets, each a flag, and the live tests are skipped without one, so `go test ./...` stays offline:
+
+- `-live.docker` starts `test-env/compose.yaml`: LLDAP, with its password reset and LDAPS on, Authelia signing in against it, and Mailpit receiving the mail of both.
+  It exists only for the run, so the tests may change its schema, and they follow an Authelia signup to the end: the email, its link, a new password, and a sign-in, after which Authelia reports the user signed in.
+  An LLDAP signup they follow as far as LLDAP accepting the link for the new user; choosing the password on LLDAP's page goes through OPAQUE in the browser, which the tests do not drive.
+- `-live.config` uses the LLDAP and Authelia a service config names, such as a deployment's, to check that config and its service account; there the tests never change the schema, and run the config's own password step, which may send mail, only with `-live.email`, once per run.
+
+Everything the tests create is named with `-live.prefix`, `test-self-service-` by default, and deleted when they end, with anything an earlier run left; cleanup is given a view of LLDAP containing only those users, so a real pending signup in the same directory is never deleted.
+Without `-live.email`, addresses are `{id}@example.invalid`, a domain that never receives mail (RFC 2606).
+
+Three details of the Docker stack follow from how Authelia and Docker behave:
+
+- Authelia requires an `https` address for itself, so each run makes a certificate for `auth.example.test` that only the tests' HTTP client trusts, and that client connects the name to the port Docker chose; nothing needs DNS.
+  LLDAP's LDAPS port serves the same certificate, which is also for `127.0.0.1`, where the tests reach it.
+  The service checks an `ldaps://` certificate against the system's roots, as in a deployment, so the tests add the certificate to them by setting `SSL_CERT_DIR` before the first check; Go then still reads its default bundle file, on Linux.
+- The service calls Authelia at `https://auth.example.test`, without the port Docker chose, because Authelia refuses an address that differs from its `authelia_url` (see "The service and Authelia").
+- Authelia exits if LLDAP is not yet listening, and Docker gives a restarted container a new host port, which the tests would not know; so Authelia waits for LLDAP's health check, and the tests start the stack with `docker compose up --wait` and read the ports once it is healthy.
+
+Decided against, a Dockerfile of the project's own: the official images take all their settings from environment variables and a mounted file, so the stack needs only Compose.
+
+Verified by the live tests, against LLDAP 0.6.3 in Docker and in a real deployment, and Authelia 4.39.28 in Docker (2026-12-01): signing in once per token; `createUser` with display name, first and last name and a date-and-time attribute, read back in RFC 3339; the `mail` filter ignoring case; group names unique and matched regardless of case; LLDAP refusing an underscore in a new attribute's name; deleting users and groups; Authelia's reset flow from request to sign-in; LLDAP's reset, from request to its link, with the check for an impossible user answering 200 (2026-12-01); and, over LDAP and LDAPS, reading the base DN before a bind, an admin setting a new user's password with Password Modify, signing in with that password, spaces kept, a wrong admin password refused, and an LDAPS certificate checked against its name (2026-12-01).
+
+## Open decisions
+
+- Not decided: a condition for "has never set a password". LLDAP 0.6.3 records when a password last changed, served over LDAP as `pwdChangedTime` (from source), and its user schema lists it as the attribute `password_modified_date` (seen in a live LLDAP), so its GraphQL API may return it with each user's attributes; whether it does, and what it holds before a first password, is not checked.
+- Not decided: whether to support Authelia versions before 4.39.
+  The reset endpoint's path and answer have not been checked there.
+- To do: a GitHub Actions workflow that runs the live tests with `-live.docker` on every push, so a change that breaks against the real LLDAP or Authelia is caught before it is released.
+- To do: a self-edit page, where a signed-in person changes their own fields, listed in `edit.form` in the shape `signup.form` has.
+  The page has to know who is signed in, which Authelia can tell it through forward-auth or OpenID Connect; how is not decided.
+  Changing the email address is not part of it, since the new address would need verifying, which the service cannot do without mail of its own (see "Revealing that an email address has an account"); changing the password is Authelia's settings page.
+- To do: invites, links an admin gives out that let a person sign up, in place of verifying the address; how they are made and stored, and what each grants, is not decided.
+- Not decided: whether the form should be translatable or replaceable; for now its labels and hints come from the config, and its other text is English and fixed apart from the title.
+- Not decided: whether attributes that `setup-lldap` creates for custom fields should be visible to their users in LLDAP; `setup-lldap` creates every attribute hidden and not editable by users, which suits attributes only admins set.

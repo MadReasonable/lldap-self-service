@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { max-width: 26rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
+  h1 { font-size: 1.5rem; }
+  label { display: block; margin-top: 1rem; font-weight: 600; }
+  .hint { font-weight: normal; opacity: 0.75; }
+  input { display: block; box-sizing: border-box; width: 100%; padding: 0.5rem; margin-top: 0.25rem; font: inherit; }
+  .error { color: #c62828; margin: 0.25rem 0 0; }
+  .message { padding: 0.75rem; border: 1px solid currentColor; border-radius: 0.25rem; }
+  button { margin-top: 1.5rem; padding: 0.5rem 1.25rem; font: inherit; }
+  /* An open dialog without a script is not modal, so its shadow stands in
+     for the backdrop a modal dialog would get. */
+  dialog[open] { position: fixed; inset: 0; margin: auto; max-width: 22rem; padding: 1.25rem; border: 1px solid currentColor; border-radius: 0.5rem; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5); }
+  dialog h2 { font-size: 1.15rem; margin-top: 0; }
+  .actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .actions button { margin-top: 0; }
+</style>
+</head>
+<body>
+<h1>{{.Title}}</h1>
+{{if .Done}}
+{{if .Message}}
+<p>{{.Message}}</p>
+{{else if .Kept}}
+<p>Your account <strong>{{.ID}}</strong> was created, but setting up its password failed. Ask whoever runs this site for help.</p>
+{{else if eq .Method "authelia" "lldap"}}
+<p>Check <strong>{{.Email}}</strong> for an email with a link to set your password.</p>
+<p>The link expires soon. If it has, {{if .LoginURL}}go to <a href="{{.LoginURL}}">the sign-in page</a>, ask to reset your password, and enter{{else}}ask for a new one with{{end}} the username <strong>{{.ID}}</strong>.</p>
+{{else if eq .Method "form"}}
+<p>Your account <strong>{{.ID}}</strong> was created. {{if .LoginURL}}<a href="{{.LoginURL}}">Sign in</a>{{else}}Sign in{{end}} with it and the password you chose.</p>
+{{else if eq .Method "none"}}
+<p>Your account <strong>{{.ID}}</strong> was created. It has no password yet, so you can sign in once one has been set for you.</p>
+{{else}}
+<p>Your account <strong>{{.ID}}</strong> was created.</p>
+{{end}}
+{{else}}
+{{with .Message}}<p class="message">{{.}}</p>{{end}}
+<form method="post" action=""{{if .Multipart}} enctype="multipart/form-data"{{end}}>
+{{range .Fields}}
+  <label for="{{.Name}}">{{.Label}}{{with .Hint}} <span class="hint">({{.}})</span>{{end}}</label>
+  {{if eq .Builtin "avatar" -}}
+  <input id="{{.Name}}" name="{{.Name}}" type="file" accept="image/jpeg,image/png"{{if .Required}} required{{end}}>
+  {{- else if eq .Builtin "password" -}}
+  <input id="{{.Name}}" name="{{.Name}}" type="password" minlength="{{$.MinPasswordLength}}" autocomplete="{{.Autocomplete}}" required>
+  <label for="password_repeat">Repeat password</label>
+  <input id="password_repeat" name="password_repeat" type="password" minlength="{{$.MinPasswordLength}}" autocomplete="{{.Autocomplete}}" required>
+  {{- else -}}
+  <input id="{{.Name}}" name="{{.Name}}"{{if eq .Builtin "mail"}} type="email"{{end}} value="{{.Value}}"{{if eq .Builtin "display_name"}} placeholder="{{.Placeholder}}"{{end}} autocomplete="{{.Autocomplete}}"{{if eq .Builtin "user_id"}} autocapitalize="none" spellcheck="false"{{end}}{{if .Required}} required{{end}}>
+  {{- end}}
+  {{with .Error}}<p class="error">{{.}}</p>{{end}}
+{{end}}
+  <button type="submit">Sign up</button>
+</form>
+{{with .LoginURL}}<p>Already have an account? <a href="{{.}}">Sign in</a>.</p>{{end}}
+{{if .EmailInUse}}
+<dialog open aria-labelledby="in-use-title">
+  <h2 id="in-use-title">You may already have an account</h2>
+  <p>The email address <strong>{{.Email}}</strong> already has an account, so a new one was not created.</p>
+  <p>Sign in with it, or reset its password if you have forgotten it.</p>
+  <form method="dialog" class="actions">
+    {{with .LoginURL}}<a href="{{.}}">Go to the sign-in page</a>{{else}}<span></span>{{end}}
+    <button type="submit">Cancel</button>
+  </form>
+</dialog>
+{{end}}
+{{end}}
+<script>{{.Script}}</script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+# The throwaway stack the live tests start with -live.docker, and remove
+# when they end: LLDAP, Authelia signing people in against it, and Mailpit
+# catching the mail Authelia and LLDAP send, so a test can read it.
+#
+# The tests set LIVE_ADMIN_PASSWORD, LLDAP's admin password, and LIVE_CERTS,
+# a folder holding the certificate Authelia and LLDAP's LDAPS port serve,
+# made for each run.
+# Each service publishes its ports on 127.0.0.1 only, at ports Docker
+# chooses, which the tests ask for.
+
+services:
+  lldap:
+    image: ${LIVE_LLDAP_IMAGE:-lldap/lldap:v0.6.3}
+    environment:
+      LLDAP_JWT_SECRET: live-test-jwt-secret-not-a-real-secret
+      LLDAP_KEY_SEED: live-test-key-seed-not-a-real-secret
+      LLDAP_LDAP_USER_PASS: ${LIVE_ADMIN_PASSWORD:?}
+      # LLDAP's own password reset, for password.method lldap. It builds
+      # the link in its email from http_url, and sends through Mailpit,
+      # which needs no sign-in or encryption.
+      LLDAP_HTTP_URL: http://lldap.example.test
+      LLDAP_SMTP_OPTIONS__ENABLE_PASSWORD_RESET: "true"
+      LLDAP_SMTP_OPTIONS__SERVER: mailpit
+      LLDAP_SMTP_OPTIONS__PORT: "1025"
+      LLDAP_SMTP_OPTIONS__SMTP_ENCRYPTION: NONE
+      LLDAP_SMTP_OPTIONS__FROM: LLDAP <lldap@example.test>
+      # LDAPS, for password.method form over TLS.
+      LLDAP_LDAPS_OPTIONS__ENABLED: "true"
+      LLDAP_LDAPS_OPTIONS__CERT_FILE: /certs/cert.pem
+      LLDAP_LDAPS_OPTIONS__KEY_FILE: /certs/key.pem
+    volumes:
+      - ${LIVE_CERTS:?}:/certs:ro
+    ports:
+      - "127.0.0.1::17170"
+      # LDAP and LDAPS, where password.method form sets passwords.
+      - "127.0.0.1::3890"
+      - "127.0.0.1::6360"
+
+  authelia:
+    image: ${LIVE_AUTHELIA_IMAGE:-authelia/authelia:4.39.28}
+    # Authelia exits if LLDAP is not listening yet, and a restarted
+    # container gets a new host port, which the tests would not know; so it
+    # waits for LLDAP's own health check instead.
+    depends_on:
+      lldap:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD: ${LIVE_ADMIN_PASSWORD:?}
+    volumes:
+      - ./authelia.yaml:/config/configuration.yml:ro
+      - ${LIVE_CERTS:?}:/certs:ro
+    ports:
+      - "127.0.0.1::9091"
+
+  mailpit:
+    image: ${LIVE_MAILPIT_IMAGE:-axllent/mailpit:v1.34.1}
+    ports:
+      - "127.0.0.1::8025"
