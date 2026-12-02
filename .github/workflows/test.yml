@@ -1,0 +1,56 @@
+# Runs gofmt, go vet and the race-enabled unit tests, and the live tests
+# against a throwaway LLDAP, Authelia and Mailpit in Docker, on every push
+# to master, on every pull request, when another workflow calls it, and when
+# started by hand. Version tags are tested by release.yml before it builds.
+name: test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # The oldest Go go.mod allows, and the newest, which releases are built
+    # with.
+    strategy:
+      matrix:
+        include:
+          - go-version-file: go.mod
+          - go-version: stable
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ matrix.go-version-file }}
+          go-version: ${{ matrix.go-version }}
+      # Unformatted code would show up as unrelated whitespace changes in
+      # the diff of whoever next edits the file with format-on-save.
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "not formatted with gofmt; run 'gofmt -w' on:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  # The unit tests' fakes only encode what was read from LLDAP's and
+  # Authelia's source; these run the same code against the real ones, at
+  # the versions test-env/compose.yaml pins. The runner has Docker.
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go test -count=1 ./internal/livetest -live.docker

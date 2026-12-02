@@ -32,8 +32,9 @@ And the service fails to start only on a wrong config: whether LLDAP, Authelia o
 
 ### `cmd/lldap-self-service`
 
-The commands: `serve`, `setup-lldap`, `check` and `show-config`.
+The commands: `serve`, `setup-lldap`, `check`, `show-config`, `health` and `version`.
 `run` reads the flags and hands each command to the package that does it: `serve`, `check` and `show-config` to `internal/serve` and `internal/config`, `setup-lldap` to `internal/setup`.
+`health.go` is the `health` command, which the image's `HEALTHCHECK` runs against the form's `/health`, over HTTPS where only HTTPS is served.
 
 ### `internal/serve`
 

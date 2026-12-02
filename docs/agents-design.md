@@ -262,8 +262,9 @@ Decided against, a module both projects import: a third repository, and a depend
 `tls.listen` gives HTTPS an address of its own; then `listen` refuses a TLS handshake, and a plain request to `tls.listen` is redirected to itself.
 `tls.serve: http` with `tls.listen` is an error, as is a `tls.serve` that serves HTTPS with no certificate, since each would do nothing.
 
-The certificate is read by `serve` and `check`, not by the config package, so `show-config` and `setup-lldap` work for a user who cannot read the key.
+The certificate is read by `serve` and `check`, not by the config package, so `show-config`, `health` and `setup-lldap` work for a user who cannot read the key.
 Its paths are relative to the config file's folder, where a deployment keeps it.
+`health` checks over HTTPS where only HTTPS is served, without checking the certificate, which names the service and not the loopback address `health` calls.
 
 ### Reloading the config
 
@@ -416,7 +417,7 @@ Secrets are read from files the config names, never written in it, so the config
 
 ## Implementation notes
 
-The command is `cmd/lldap-self-service`, which reads its flags and runs `serve`, `setup-lldap`, `check` or `show-config`; each part is a package under `internal/`, so code outside the module cannot import it:
+The command is `cmd/lldap-self-service`, which reads its flags and runs `serve`, `setup-lldap`, `check`, `show-config`, `health` or `version`; each part is a package under `internal/`, so code outside the module cannot import it:
 
 - `directory`: LLDAP's users and schema as the service sees them, and its rules for their names;
 - `lldap` and `authelia`: the two clients, `lldap` with LLDAP's LDAP port for setting passwords;
@@ -444,6 +445,21 @@ The clients are tested against `httptest` servers that answer as LLDAP 0.6.3 and
 
 The page is one embedded template with no external files, and one inline script that the Content-Security-Policy allows by its hash, with nothing else allowed, so the form works with any proxy and needs no static files.
 
+### Releases and the image
+
+A pushed version tag builds a release as ai-model-facade does (`.github/workflows/release.yml`): the tests, then static binaries for five platforms in a draft GitHub release whose notes are the version's section of `CHANGELOG.md`, and a linux/amd64 and linux/arm64 image on ghcr.io.
+The licence is MIT, as ai-model-facade's.
+The binaries are built with cgo off, so they link no C library and run on any Linux, and the image's build stage cross-compiles, so arm64 needs no emulation.
+
+The image is the static binary on distroless, which has no shell, so a custom command inside it must be a static binary too.
+Decided against, a base with a shell, such as Debian slim: a script would run in it, but the image would carry a distribution's packages to keep patched, for a feature an installer can have with an image of their own built on this one.
+
+The image's `HEALTHCHECK` runs the binary's own `health` command, since the image has no curl, against a `/health` endpoint the form's handler answers.
+Both say only that the service is up: neither contacts LLDAP or Authelia.
+Decided against, a health check that asks LLDAP: an orchestrator that restarts an unhealthy container would then restart lldap-self-service whenever LLDAP is down, which fixes nothing, and `serve` already starts and keeps running without LLDAP (see "Starting despite unready backends").
+
+The image build keeps the provenance attestation that `docker/build-push-action` attaches by default, a signed record of how the image was built; the package page lists it as an `unknown/unknown` platform.
+
 ### Live tests
 
 The unit tests' fakes encode what was read from LLDAP's and Authelia's source, so they can only confirm that reading; the default attribute name `signup_time` passed every unit test and was refused by the first real `setup-lldap`, since LLDAP accepts only letters, digits and dashes in a new attribute's name.
@@ -469,6 +485,8 @@ Three details of the Docker stack follow from how Authelia and Docker behave:
 
 Decided against, a Dockerfile of the project's own: the official images take all their settings from environment variables and a mounted file, so the stack needs only Compose.
 
+CI runs the Docker target on every push to master and every pull request (`.github/workflows/test.yml`), and before every release, so a change that breaks against the real LLDAP or Authelia is caught before it is released.
+
 Verified by the live tests, against LLDAP 0.6.3 in Docker and in a real deployment, and Authelia 4.39.28 in Docker (2026-12-01): signing in once per token; `createUser` with display name, first and last name and a date-and-time attribute, read back in RFC 3339; the `mail` filter ignoring case; group names unique and matched regardless of case; LLDAP refusing an underscore in a new attribute's name; deleting users and groups; Authelia's reset flow from request to sign-in; LLDAP's reset, from request to its link, with the check for an impossible user answering 200 (2026-12-01); and, over LDAP and LDAPS, reading the base DN before a bind, an admin setting a new user's password with Password Modify, signing in with that password, spaces kept, a wrong admin password refused, and an LDAPS certificate checked against its name (2026-12-01).
 
 ## Open decisions
@@ -476,7 +494,6 @@ Verified by the live tests, against LLDAP 0.6.3 in Docker and in a real deployme
 - Not decided: a condition for "has never set a password". LLDAP 0.6.3 records when a password last changed, served over LDAP as `pwdChangedTime` (from source), and its user schema lists it as the attribute `password_modified_date` (seen in a live LLDAP), so its GraphQL API may return it with each user's attributes; whether it does, and what it holds before a first password, is not checked.
 - Not decided: whether to support Authelia versions before 4.39.
   The reset endpoint's path and answer have not been checked there.
-- To do: a GitHub Actions workflow that runs the live tests with `-live.docker` on every push, so a change that breaks against the real LLDAP or Authelia is caught before it is released.
 - To do: a self-edit page, where a signed-in person changes their own fields, listed in `edit.form` in the shape `signup.form` has.
   The page has to know who is signed in, which Authelia can tell it through forward-auth or OpenID Connect; how is not decided.
   Changing the email address is not part of it, since the new address would need verifying, which the service cannot do without mail of its own (see "Revealing that an email address has an account"); changing the password is Authelia's settings page.

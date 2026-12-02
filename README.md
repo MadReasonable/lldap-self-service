@@ -109,6 +109,8 @@ Each command reads the config file named by `-config`, which defaults to `/etc/l
 | `serve` | Serves the form, over HTTPS too if `tls` names a certificate, and, if `cleanup.after` is set, runs cleanup; `SIGHUP` reloads the config (see "Reloading the config"). It refuses to start only if the config itself is wrong, or the certificate can't be read; if LLDAP, or Authelia with that method, does not answer, LLDAP lacks something the config names, or a program the config runs is missing, it logs a warning and starts, and what needs the missing piece fails until it is fixed: signups, or, while LLDAP lacks what the config names, cleanup, which then deletes nothing. |
 | `check` | Checks the config, that LLDAP has everything the config names, that the password step can run (LLDAP's password reset is on, Authelia answers, or the service can sign in to LLDAP's LDAP port), and that every program the config runs exists, and exits non-zero if anything is wrong. |
 | `show-config` | Prints the config as the service uses it, and exits. Every setting that has a value is printed, with a comment on each value the file leaves out: a default, or a value taken from another key, such as `authelia.url` from `login_url`. A setting the service ignores, such as a cleanup hook with cleanup off, says so. The output loads as a config with the same settings, so two outputs can be compared to see what an edit changed. It reads only the config file, not LLDAP or the password file, so it works whether or not LLDAP answers. |
+| `health` | Exits 0 if the service answers its own `/health` at the config's `listen` address, for a container's health check; where it serves HTTPS only, over HTTPS, without checking the certificate. It contacts no LLDAP or Authelia. |
+| `version` | Prints the version, and takes no config. |
 
 `serve` never changes LLDAP's schema or groups; only `setup-lldap` does, so what the service may change is visible from the commands you run.
 
@@ -499,11 +501,28 @@ cleanup:
 
 ## Running it
 
-Build a static binary:
+Each release has static binaries for Linux, macOS and Windows on the GitHub release page, and an image for linux/amd64 and linux/arm64 at `ghcr.io/madreasonable/lldap-self-service`.
+`lldap-self-service version` prints a binary's version.
+
+To build a static binary yourself:
 
 ```console
 $ CGO_ENABLED=0 go build -trimpath -o lldap-self-service ./cmd/lldap-self-service
 ```
+
+### Docker
+
+The image reads its config from `/config/config.yaml`, so mount a folder holding it and the password file at `/config`.
+Set `listen: 0.0.0.0:8080` in the config, since the default, `127.0.0.1:8080`, is reachable only from inside the container:
+
+```console
+$ docker run -d -v /etc/lldap-self-service:/config:ro -p 8080:8080 ghcr.io/madreasonable/lldap-self-service
+```
+
+The image's health check runs `lldap-self-service health`, which asks the service's own `/health` at its `listen` address; it says the service is up, not that LLDAP answers.
+The image is a static binary on distroless, which has no shell, so a custom command run inside it must be a static binary too; a command written as a shell script needs an image of your own built on this one, or the binary run outside a container.
+
+### systemd
 
 A systemd unit that keeps the password in a systemd credential, so only the service can read it:
 
@@ -566,6 +585,8 @@ location / {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 }
 ```
+
+### Logs
 
 Each signup, refusal and cleanup deletion is one log line on standard error, with `outcome=` saying what happened: `created`, `invalid`, `taken`, `email-in-use`, `limited`, `refused`, `reset-limited`, `kept` or `failed` for a signup, and `deleted`, `spared`, `skipped` or `failed` for cleanup.
 A line with `err=` says why, including what a failed program wrote to standard error.

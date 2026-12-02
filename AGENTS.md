@@ -14,8 +14,8 @@ Cleanup deletes signups nobody approved, and custom commands can run before and 
 - Make only the changes requested. No whitespace or formatting churn in untouched code. Do not edit or remove comments unrelated to the change.
 - Ask a direct question when a requirement is unclear instead of guessing and burying the assumption.
 - Keep scope tight: don't add config keys, abstractions or features for hypothetical needs.
-- Before a change is done, `gofmt -l .` lists nothing, and `go vet ./...`, `staticcheck ./...` and `go test ./...` pass.
-- A change to how the service talks to LLDAP or Authelia also passes the live tests, `mise run test-live`, which need Docker. The unit tests' fakes only encode what was read from those services' source; the live tests check it against the real ones.
+- Before a change is done, `gofmt -l .` lists nothing, and `go vet ./...`, `staticcheck ./...` and `go test -race ./...` pass; CI runs all but staticcheck on every push to master and every pull request.
+- A change to how the service talks to LLDAP or Authelia also passes the live tests, `mise run test-live`, which need Docker; CI runs them too. The unit tests' fakes only encode what was read from those services' source; the live tests check it against the real ones.
 
 ## Invariants
 
@@ -51,7 +51,7 @@ Mistakes that compile, pass the nearby tests, and break a rule elsewhere:
 
 In the order a signup passes through; `ARCHITECTURE.md` has the longer version.
 
-- `cmd/lldap-self-service`: the commands: `serve`, `setup-lldap`, `check` and `show-config`.
+- `cmd/lldap-self-service`: the commands: `serve`, `setup-lldap`, `check`, `show-config`, `health` and `version`.
 - `internal/serve`: building an instance of the service from the config files, serving it over plain HTTP and HTTPS, and reloading it on `SIGHUP`; `Check`, what `check` reports and `serve` warns about.
 - `internal/listen`: plain HTTP and HTTPS on one address, told apart by each connection's first byte.
 - `internal/config`: parsing and checking the config, the form's fields, the defaults each key takes, and `show-config`'s printer.
@@ -75,6 +75,8 @@ Each reads the config file `-config` names, `/etc/lldap-self-service/config.yaml
 - `setup-lldap` creates in LLDAP the attributes and groups the config names and LLDAP lacks, and leaves the rest as they are.
 - `check` checks the config, LLDAP, the password step and every program the config runs, and exits non-zero on any problem.
 - `show-config` prints the config as the service uses it, defaults and derived values marked; it reads only the file.
+- `health` exits 0 if the service answers its own `/health` at the config's `listen` address, over HTTPS where only HTTPS is served; the image's `HEALTHCHECK` uses it. It contacts no LLDAP or Authelia.
+- `version` prints the version the build set with `-ldflags "-X main.version=..."`, else the one Go records from the tag or commit.
 
 ## Code style
 
@@ -107,3 +109,4 @@ The live tests in `internal/livetest` run the same code against a real LLDAP, Au
 Standard library first.
 The only third-party modules are `go.yaml.in/yaml/v3`, `golang.org/x/image`, for scaling photos, and `github.com/go-ldap/ldap/v3`, for setting passwords through LLDAP's LDAP port; add nothing else without asking.
 The page is one embedded template with no external files or build step.
+The image is a static binary on distroless, which has no shell.

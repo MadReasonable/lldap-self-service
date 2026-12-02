@@ -196,7 +196,7 @@ func (s *Service) tlsConfig(shared bool) *tls.Config {
 
 // Run serves until ctx ends, reloading on each SIGHUP, then gives requests
 // in flight up to 10 seconds to finish.
-func (s *Service) Run(ctx context.Context) error {
+func (s *Service) Run(ctx context.Context, version string) error {
 	type site struct {
 		addr          string
 		plain, secure http.Handler
@@ -230,7 +230,7 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 
 	cfg := s.current.Load().cfg
-	attrs := []any{"listen", s.main, "tls", cfg.TLS.Serve, "cleanup_after", time.Duration(cfg.Cleanup.After).String()}
+	attrs := []any{"version", version, "listen", s.main, "tls", cfg.TLS.Serve, "cleanup_after", time.Duration(cfg.Cleanup.After).String()}
 	if s.https != "" {
 		attrs = append(attrs, "tls_listen", s.https)
 	}

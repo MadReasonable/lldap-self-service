@@ -15,4 +15,5 @@ The first release: a signup form that lets people create their own LLDAP account
 - HTTPS served by the service itself, `tls`: plain HTTP and HTTPS on one port, HTTPS only with plain requests redirected, or HTTPS on an address of its own.
 - Reloading the config and the certificate on `SIGHUP`, keeping the running config if the new one fails.
 - Limits on signup attempts per client address and in total, behind trusted reverse proxies.
-- The commands `serve`, `setup-lldap`, which creates the attributes and groups the config names in LLDAP, `check`, and `show-config`, which prints the config as the service uses it.
+- The commands `serve`, `setup-lldap`, which creates the attributes and groups the config names in LLDAP, `check`, `show-config`, which prints the config as the service uses it, `health` and `version`.
+- Static binaries for Linux, macOS and Windows, and an image for linux/amd64 and linux/arm64 at `ghcr.io/madreasonable/lldap-self-service`, whose health check runs `lldap-self-service health`.

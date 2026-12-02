@@ -75,7 +75,7 @@ func (s *site) start() *Service {
 	svc := New(s.path, in, testkit.DiscardLog())
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- svc.Run(ctx) }()
+	go func() { done <- svc.Run(ctx, "test") }()
 	s.t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {

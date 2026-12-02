@@ -100,11 +100,17 @@ func (s *Signup) Continue(previous *Signup) {
 }
 
 // Handler serves the form at / and refuses cross-origin form posts, so
-// another site cannot make a visitor's browser sign someone up.
+// another site cannot make a visitor's browser sign someone up. It also
+// answers /health, for the health command, without contacting LLDAP: it
+// says the service is up, not that signups work.
 func (s *Signup) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.form)
 	mux.HandleFunc("POST /{$}", s.submit)
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"status":"ok"}` + "\n"))
+	})
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 

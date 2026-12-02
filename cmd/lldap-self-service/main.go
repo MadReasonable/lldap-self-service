@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -33,9 +34,27 @@ Commands:
   setup-lldap  create the groups and user attributes the config needs in LLDAP
   check        check the config, LLDAP, the password step and the commands, and exit
   show-config  print the config as the service uses it, defaults included, and exit
+  health       exit 0 if the service answers /health at its listen address
+  version      print the version
 `
 
 const defaultConfigPath = "/etc/lldap-self-service/config.yaml"
+
+// version is set at build time by the release workflow and the Dockerfile:
+// -ldflags "-X main.version=v0.1.0".
+var version = ""
+
+// currentVersion is the version set at build time, else the module version
+// Go records from the build's tag or commit, else "dev".
+func currentVersion() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
+}
 
 func main() {
 	if len(os.Args) < 2 {
@@ -43,6 +62,10 @@ func main() {
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
+	if cmd == "version" {
+		fmt.Println(currentVersion())
+		return
+	}
 	flags := flag.NewFlagSet(cmd, flag.ExitOnError)
 	configPath := flags.String("config", defaultConfigPath, "the config file")
 	flags.Parse(os.Args[2:])
@@ -57,6 +80,8 @@ func main() {
 		err = run(ctx, cmd, *configPath, log)
 	case "show-config":
 		err = showConfig(*configPath, os.Stdout)
+	case "health":
+		err = health(ctx, *configPath)
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
@@ -114,5 +139,5 @@ func run(ctx context.Context, cmd, configPath string, log *slog.Logger) error {
 	if err := serve.Check(ctx, in.Config(), dir, step); err != nil {
 		log.Warn("serve", "outcome", "starting anyway; signups fail until this is fixed", "err", err)
 	}
-	return serve.New(configPath, in, log).Run(ctx)
+	return serve.New(configPath, in, log).Run(ctx, currentVersion())
 }
