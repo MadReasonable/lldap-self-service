@@ -65,3 +65,25 @@ func TestSignupWithCustomFields(t *testing.T) {
 		}
 	}
 }
+
+// The form's button is the styled primary button, with the spinner and the
+// busy label the page's script shows while a signup is sent, and the script
+// finds the form and the button by the ids the page gives them.
+func TestSignUpButton(t *testing.T) {
+	s, _, _ := newTestSignup(t, "")
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := w.Body.String()
+	for _, want := range []string{
+		`<form id="signup" method="post"`,
+		`<button type="submit" id="signup-button" class="primary"><span class="spinner" aria-hidden="true"></span><span class="label">Sign up</span><span class="busy-label">Creating your account...</span></button>`,
+		`getElementById('signup')`,
+		`getElementById('signup-button')`,
+		`addEventListener('submit'`,
+		`addEventListener('pageshow'`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %s", want)
+		}
+	}
+}

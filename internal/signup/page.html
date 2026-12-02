@@ -14,6 +14,25 @@
   .error { color: #c62828; margin: 0.25rem 0 0; }
   .message { padding: 0.75rem; border: 1px solid currentColor; border-radius: 0.25rem; }
   button { margin-top: 1.5rem; padding: 0.5rem 1.25rem; font: inherit; }
+  /* The one button that sends the form: filled, the width of the form. */
+  .primary { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; padding: 0.7rem 1.25rem; border: 0; border-radius: 0.375rem; background: #1d4ed8; color: #fff; font-weight: 600; cursor: pointer; }
+  .primary:hover { background: #1e40af; }
+  .primary:active { background: #1e3a8a; transform: translateY(1px); }
+  .primary:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+  .primary:disabled { cursor: progress; }
+  @media (prefers-color-scheme: dark) {
+    .primary { background: #2563eb; }
+    .primary:hover { background: #1d4ed8; }
+    .primary:focus-visible { outline-color: #60a5fa; }
+  }
+  /* While a signup is sent, the page's script marks the button busy: a
+     spinning ring and "Creating your account..." in place of its label. */
+  .spinner, .busy-label { display: none; }
+  .primary.busy .label { display: none; }
+  .primary.busy .busy-label { display: inline; }
+  .primary.busy .spinner { display: inline-block; width: 1em; height: 1em; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .primary.busy .spinner { animation: none; } }
   /* An open dialog without a script is not modal, so its shadow stands in
      for the backdrop a modal dialog would get. */
   dialog[open] { position: fixed; inset: 0; margin: auto; max-width: 22rem; padding: 1.25rem; border: 1px solid currentColor; border-radius: 0.5rem; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5); }
@@ -41,7 +60,7 @@
 {{end}}
 {{else}}
 {{with .Message}}<p class="message">{{.}}</p>{{end}}
-<form method="post" action=""{{if .Multipart}} enctype="multipart/form-data"{{end}}>
+<form id="signup" method="post" action=""{{if .Multipart}} enctype="multipart/form-data"{{end}}>
 {{range .Fields}}
   <label for="{{.Name}}">{{.Label}}{{with .Hint}} <span class="hint">({{.}})</span>{{end}}</label>
   {{if eq .Builtin "avatar" -}}
@@ -55,7 +74,7 @@
   {{- end}}
   {{with .Error}}<p class="error">{{.}}</p>{{end}}
 {{end}}
-  <button type="submit">Sign up</button>
+  <button type="submit" id="signup-button" class="primary"><span class="spinner" aria-hidden="true"></span><span class="label">Sign up</span><span class="busy-label">Creating your account...</span></button>
 </form>
 {{with .LoginURL}}<p>Already have an account? <a href="{{.}}">Sign in</a>.</p>{{end}}
 {{if .EmailInUse}}

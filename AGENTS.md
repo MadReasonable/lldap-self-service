@@ -45,7 +45,7 @@ Mistakes that compile, pass the nearby tests, and break a rule elsewhere:
 - **Giving the password a place it can leave from.** With `password.method: form`, the password travels only in `submission.password` and `command.Input.Password`, which is tagged `json:"-"`; putting it in `submission.values`, a log attribute or an encoded field would send it back to the browser, into the log, or to every hook (The service and LLDAP's LDAP port).
 - **Printing or logging from a map in iteration order.** Go randomizes it, so sort first, as `show-config` does for `signup.attributes`.
 - **Keeping state, or starting a goroutine, outside the instance.** A reload replaces `serve.Instance`, so anything built from the config belongs in it and is built in `serve.Build`, and anything it starts stops in its `stop`, as cleanup does; a value cached elsewhere keeps the old config after a reload.
-- **Changing the page's inline script.** The Content-Security-Policy allows it by its hash, which `contentSecurityPolicy` computes from `placeholderScript`; keep the script in that constant, and a test checks the page sends the same text.
+- **Changing the page's inline script.** The Content-Security-Policy allows it by its hash, which `contentSecurityPolicy` computes from `pageScript`; keep the script in that constant, and a test checks the page sends the same text.
 
 ## Code map
 

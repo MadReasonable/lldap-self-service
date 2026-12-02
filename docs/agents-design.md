@@ -444,6 +444,8 @@ The config describes a program as `config.CommandConfig`, the YAML's shape, and 
 The clients are tested against `httptest` servers that answer as LLDAP 0.6.3 and Authelia 4.39.28 do, from source, and programs are tested as shell scripts the tests write.
 
 The page is one embedded template with no external files, and one inline script that the Content-Security-Policy allows by its hash, with nothing else allowed, so the form works with any proxy and needs no static files.
+The script also disables the Sign up button once the form is sent, and shows a spinner and "Creating your account..." in its place, so a slow signup is not sent twice; CSS has no state for a form that has been sent, so this needs the script, and without it the form works as before (browser check in headless Chrome, 2026-12-02).
+It marks the button busy on the form's submit event, which the browser fires only after its own checks of the fields pass, and makes it ready again on pageshow, for a page the browser restores from its cache with Back; the restore from cache was not tried.
 
 ### Releases and the image
 

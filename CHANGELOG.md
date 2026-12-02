@@ -2,6 +2,12 @@
 
 Before 1.0, a minor release can change config keys.
 
+## [Unreleased]
+
+### Changed
+
+- The Sign up button is filled and as wide as the form, and while a signup is sent it is disabled and shows a spinner and "Creating your account...", so a slow signup is not sent twice.
+
 ## [0.1.0] - 2026-12-02
 
 The first release: a signup form that lets people create their own LLDAP account.

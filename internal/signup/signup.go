@@ -46,17 +46,28 @@ var pageFS embed.FS
 
 var page = template.Must(template.ParseFS(pageFS, "page.html"))
 
-// placeholderScript shows the username, as typed, as the display name
-// field's placeholder while the person types, since a blank display name
-// becomes the username as typed. The form works without it: the server sets
-// the same placeholder when it shows the form again.
-const placeholderScript = `const u = document.getElementById('user_id'), d = document.getElementById('display_name');` +
-	` if (u && d) { const sync = () => { d.placeholder = u.value.trim(); }; u.addEventListener('input', sync); sync(); }`
+// pageScript is the page's one script. The form works without it.
+//
+// It shows the username, as typed, as the display name field's placeholder
+// while the person types, since a blank display name becomes the username
+// as typed; the server sets the same placeholder when it shows the form
+// again.
+//
+// It disables the Sign up button and shows it busy once the form is sent,
+// so a slow signup is not sent twice. The browser fires submit only after
+// its own checks of the fields pass, so a form it refuses keeps a working
+// button. A page the browser restores from its cache, with Back, would keep
+// the busy button, so pageshow makes it ready again.
+const pageScript = `const u = document.getElementById('user_id'), d = document.getElementById('display_name');` +
+	` if (u && d) { const sync = () => { d.placeholder = u.value.trim(); }; u.addEventListener('input', sync); sync(); }` +
+	` const f = document.getElementById('signup'), b = document.getElementById('signup-button');` +
+	` if (f && b) { const busy = (on) => { b.disabled = on; b.classList.toggle('busy', on); b.setAttribute('aria-busy', on); };` +
+	` f.addEventListener('submit', () => busy(true)); window.addEventListener('pageshow', () => busy(false)); }`
 
 // contentSecurityPolicy allows the page its own inline styles, the one
 // script above by its hash, and posts to itself, and nothing else.
 var contentSecurityPolicy = func() string {
-	sum := sha256.Sum256([]byte(placeholderScript))
+	sum := sha256.Sum256([]byte(pageScript))
 	return "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" +
 		base64.StdEncoding.EncodeToString(sum[:]) + "'; form-action 'self'"
 }()
@@ -168,7 +179,7 @@ func (s *Signup) render(w http.ResponseWriter, status int, sub submission, d pag
 	d.ID = sub.id()
 	d.Email = sub.email()
 	d.MinPasswordLength = config.MinPasswordLength
-	d.Script = template.JS(placeholderScript)
+	d.Script = template.JS(pageScript)
 	for _, f := range s.cfg.Fields() {
 		v := fieldView{Field: f, Value: sub.values[f.Name], Error: sub.errors[f.Name]}
 		switch f.Builtin {
