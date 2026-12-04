@@ -9,9 +9,11 @@ Before 1.0, a minor release can change config keys.
 - Page text, `page.signup` and `page.signup_confirmation`: each page's heading, tab title, button labels, sign-in line and message, and blocks above and below, given as plain text in the config or as a file of HTML, with placeholders for the username, email address, display name, sign-in link and the line the password program wrote.
 - `page.sources.images`, `page.sources.fonts` and `page.sources.stylesheets`: where the pages may load each kind from, as lists of `self`, an origin such as `https://cdn.example.com`, or `data`. Each defaults to `[self]`, where before the pages could load none.
 - `page.assets.directory` and `page.assets.url_path`: a directory of files, such as a logo, a font or a stylesheet, that the service serves beside the pages, at `/assets` unless `url_path` gives another path.
+- The pages' look can be changed with CSS: eleven variables, such as `--accent-color` and `--width`, and named parts of the page to select, listed in the README. The built-in look is in a cascade layer, so any rule of yours wins over it.
 
 ### Changed
 
+- The pages' markup has a `<main>`, the page's name on `<body>`, and a wrapper around each field; they look as before. A hint's parentheses now come from CSS.
 - **Breaking:** `title` is now `page.signup.title`; a config that still has `title` is refused as an unknown key.
 - The confirmation page, shown after a completed signup, has a heading of its own, "Account created" unless `page.signup_confirmation.title` gives another, in place of the form's.
 - The Sign up button is filled and as wide as the form, and while a signup is sent it is disabled and shows a spinner and "Creating your account...", so a slow signup is not sent twice.

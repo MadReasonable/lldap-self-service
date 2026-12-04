@@ -6,11 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MadReasonable/lldap-self-service/internal/config"
+	"github.com/MadReasonable/lldap-self-service/internal/directory"
 	"github.com/MadReasonable/lldap-self-service/internal/testkit"
 )
 
-// The page shows the fields in the order listed, with their labels, hints
-// in parentheses, and only the ones listed.
+// The page shows the fields in the order listed, with their labels and
+// hints, and only the ones listed. A hint's parentheses come from the
+// page's look, not its markup.
 func TestFormShowsConfiguredFields(t *testing.T) {
 	s, _, _ := newTestSignup(t, testkit.CustomForm)
 	w := httptest.NewRecorder()
@@ -18,10 +21,10 @@ func TestFormShowsConfiguredFields(t *testing.T) {
 	body := w.Body.String()
 	last := -1
 	for _, want := range []string{
-		`<label for="mail">Email <span class="hint">(Password link is sent here)</span></label>`,
+		`<label for="mail">Email <span class="hint">Password link is sent here</span></label>`,
 		`<input id="mail" name="mail" type="email"`,
 		`<label for="user_id">Username</label>`,
-		`<label for="nickname">Nickname <span class="hint">(What friends call you)</span></label>`,
+		`<label for="nickname">Nickname <span class="hint">What friends call you</span></label>`,
 		`<input id="shirt-size" name="shirt-size" value="" autocomplete="off" required>`,
 	} {
 		i := strings.Index(body, want)
@@ -76,6 +79,7 @@ func TestSignUpButton(t *testing.T) {
 	body := w.Body.String()
 	for _, want := range []string{
 		`<form id="signup" method="post"`,
+		`<div class="fields">`,
 		`<button type="submit" id="signup-button" class="primary"><span class="spinner" aria-hidden="true"></span><span class="label">Sign up</span><span class="busy-label">Creating your account...</span></button>`,
 		`getElementById('signup')`,
 		`getElementById('signup-button')`,
@@ -86,4 +90,66 @@ func TestSignUpButton(t *testing.T) {
 			t.Errorf("page lacks %s", want)
 		}
 	}
+}
+
+// The parts of the page a stylesheet selects by are an interface: the
+// page's name on <body>, <main> around the content, a wrapper per field
+// with the field's name and whether it is wrong, and a class on each block.
+func TestPageStructure(t *testing.T) {
+	s, dir, _ := newTestSignup(t, "")
+	form := getForm(s)
+	wantAll(t, form, []string{
+		`<body data-page="signup">`,
+		"<main>\n<h1>Sign up</h1>",
+		`<div class="field" data-field="user_id">`,
+		`<div class="field" data-field="mail">`,
+		`<div class="signin"><p>`,
+		"</main>",
+	}, []string{"invalid", `class="alert"`, "<dialog", `class="confirmation"`})
+
+	wrong := testkit.Post(s.Handler(), testkit.With(testkit.Form("alice", "alice@example.com"), "first_name", ""), nil).Body.String()
+	wantAll(t, wrong, []string{
+		`<div class="field invalid" data-field="first_name">`,
+		`<div class="field" data-field="user_id">`,
+		`<p class="error">Required.</p>`,
+	}, nil)
+
+	dir.Accounts["taken"] = directory.User{ID: "taken", Email: "taken@example.com"}
+	inUse := testkit.Post(s.Handler(), testkit.Form("newname", "taken@example.com"), nil).Body.String()
+	wantAll(t, inUse, []string{`<dialog open id="email-in-use"`, `<form method="dialog" class="actions">`}, nil)
+
+	done := testkit.Post(s.Handler(), testkit.Form("alice", "alice@example.com"), nil).Body.String()
+	wantAll(t, done, []string{
+		`<body data-page="signup_confirmation">`,
+		"<main>\n<h1>Account created</h1>",
+		`<div class="confirmation">`,
+	}, []string{`class="field"`, "<form"})
+
+	limited, _, _ := newTestSignup(t, "limits:\n  per_address: 1\n")
+	testkit.Post(limited.Handler(), testkit.Form("alice", "alice@example.com"), nil)
+	second := testkit.Post(limited.Handler(), testkit.Form("bob", "bob@example.com"), nil).Body.String()
+	wantAll(t, second, []string{`<p class="alert">Too many signups have been tried recently. Try again later.</p>`}, nil)
+}
+
+// With password.method form, the password and its repeat are a field
+// each, inside one group, and a wrong password marks both, with the
+// message under the second.
+func TestPageStructureOfThePasswordFields(t *testing.T) {
+	cfg, err := config.Parse([]byte(testkit.LLDAPConfig + formMethod))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := mustNew(t, cfg, testkit.NewDirectory(), &testkit.Step{})
+	wantAll(t, getForm(s), []string{
+		`<div class="field-group" data-group="password">`,
+		`<div class="field" data-field="password">`,
+		`<div class="field" data-field="password_repeat">`,
+	}, []string{"invalid"})
+	f := testkit.Form("alice", "alice@example.com")
+	f.Set("password", "long enough 1")
+	f.Set("password_repeat", "something else")
+	wantAll(t, testkit.Post(s.Handler(), f, nil).Body.String(), []string{
+		`<div class="field invalid" data-field="password">`,
+		`<div class="field invalid" data-field="password_repeat">`,
+	}, nil)
 }

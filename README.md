@@ -334,6 +334,60 @@ What the service does with the directory:
 - A stylesheet, an image or a font is sent as what its name's ending says: `.css`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.ico`, `.woff2`, `.woff`, `.ttf` or `.otf`. A file with any other ending is sent as a download, so an HTML or script file put there does not run.
 - A directory that does not exist is an error when the service starts, in `check`, and on a reload, which then keeps the running config.
 
+### The pages' look
+
+The pages come with a look of their own, and CSS of yours can change it.
+A `<style>` element in a file of page text applies to the page that file is on:
+
+```html
+<style>
+  :root {
+    --accent-color: #b45309;
+    --width: 30rem;
+  }
+</style>
+```
+
+The quickest changes are to the look's variables, set on `:root` as above:
+
+| Variable | Default | What it sets |
+|---|---|---|
+| `--background-color` | the browser's page background | The page's background, and the dialog's. |
+| `--text-color` | the browser's text colour | The text. |
+| `--muted-color` | the text colour at three quarters strength | A field's hint. |
+| `--border-color` | the text colour | The border of the message above the form, and of the dialog. |
+| `--error-color` | `#c62828` | The message under a field that is wrong. |
+| `--accent-color` | `#1d4ed8`, and `#2563eb` in the dark theme | The Sign up button, with darker shades of it when the pointer is over the button and when it is pressed, and the ring around it when it has the keyboard's focus. |
+| `--accent-text-color` | `#fff` | The Sign up button's text. The button's background is `--accent-color`. |
+| `--radius` | `0.375rem` | How round the corners are: the button's, and in proportion the message's and the dialog's. |
+| `--font` | `system-ui, sans-serif` | The font. |
+| `--width` | `26rem` | The page's width. |
+| `--button-width` | `100%` | The button's width. A narrower button is centred; `fit-content` makes it as wide as its label. |
+
+The text boxes keep the browser's own look, so the colour variables do not reach them; a rule for `.field input` does.
+
+Any other rule of yours also wins over the built-in look, however it selects, because the built-in look is in a CSS cascade layer named `defaults` and yours is outside it.
+So `input { padding: 1rem; }` is enough to change every text box.
+The parts of the pages a rule can select:
+
+| Selector | Part |
+|---|---|
+| `body[data-page="signup"]`, `body[data-page="signup_confirmation"]` | The page, so one rule can apply to one page only. |
+| `header`, `footer` | The blocks from `header` and `footer` in the page text. |
+| `main` | Everything between them. |
+| `main > h1` | The heading. |
+| `.intro`, `.signin`, `.confirmation` | The blocks from `intro`, `signin` and `message` in the page text, or the built-in text in their place. |
+| `.alert` | A message above the form, such as "Too many signups have been tried recently." |
+| `#signup` | The form: the fields and the button. |
+| `.fields` | All the fields, without the button. |
+| `.field` | One field: its label, its box, and its error. `.field.invalid` is a field that is wrong, and `[data-field="user_id"]` selects a field by name. |
+| `.field-group[data-group="password"]` | The password and its repeat, two fields, together. |
+| `.field .hint`, `.field .error` | A field's hint and its error message. The look adds the parentheses around a hint. |
+| `#signup-button`, also `.primary` | The Sign up button. While a signup is sent it has the class `busy`. |
+| `#email-in-use` | The dialog shown when the email address already has an account. |
+
+These names, and the variables, stay the same from one release to the next.
+
 ### Pending signups and cleanup
 
 Cleanup deletes signups that nobody approved.

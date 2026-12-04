@@ -42,7 +42,7 @@ func TestPasswordFieldPage(t *testing.T) {
 	s.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := w.Body.String()
 	for _, want := range []string{
-		`<label for="password">Password <span class="hint">(At least 8 characters)</span></label>`,
+		`<label for="password">Password <span class="hint">At least 8 characters</span></label>`,
 		`<input id="password" name="password" type="password" minlength="8" autocomplete="new-password" required>`,
 		`<label for="password_repeat">Repeat password</label>`,
 		`<input id="password_repeat" name="password_repeat" type="password" minlength="8" autocomplete="new-password" required>`,

@@ -69,8 +69,8 @@ func TestSignupPageText(t *testing.T) {
 		"<title>Sign up</title>",
 		"<h1>Sign up</h1>",
 		`<span class="label">Sign up</span><span class="busy-label">Creating your account...</span>`,
-		`Already have an account? <a href="https://login.example.com">Sign in</a>.`,
-	}, []string{"<header>", `class="intro"`, `class="signin"`, "<footer>"})
+		`<div class="signin"><p>Already have an account? <a href="https://login.example.com">Sign in</a>.</p></div>`,
+	}, []string{"<header>", `class="intro"`, "<footer>"})
 }
 
 // The confirmation page has its own pieces, with the new user's values in
@@ -85,7 +85,8 @@ func TestConfirmationPageText(t *testing.T) {
 		"<title>Welcome, alice</title>",
 		"<h1>Welcome, alice</h1>",
 		`<header><p>Done header</p></header>`,
-		`<div class="confirmation"><p>Hello <b>A &lt;b&gt;</b>, a link went to alice@example.com.</p></div>`,
+		`<div class="confirmation">`,
+		`<p>Hello <b>A &lt;b&gt;</b>, a link went to alice@example.com.</p>`,
 		`<footer><p>Done footer</p></footer>`,
 	}, []string{"Form header", "Check <strong>"})
 

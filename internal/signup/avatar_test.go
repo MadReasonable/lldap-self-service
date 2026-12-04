@@ -62,7 +62,7 @@ func TestAvatarFormPage(t *testing.T) {
 	for _, want := range []string{
 		`enctype="multipart/form-data"`,
 		`<input id="avatar" name="avatar" type="file" accept="image/jpeg,image/png">`,
-		`<label for="avatar">Photo <span class="hint">(JPEG or PNG)</span></label>`,
+		`<label for="avatar">Photo <span class="hint">JPEG or PNG</span></label>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %s; body:\n%s", want, body)

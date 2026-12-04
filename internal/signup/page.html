@@ -5,48 +5,82 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Text.BrowserTitle}}</title>
 <style>
-  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-  body { max-width: 26rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
-  h1 { font-size: 1.5rem; }
-  label { display: block; margin-top: 1rem; font-weight: 600; }
-  .hint { font-weight: normal; opacity: 0.75; }
-  input { display: block; box-sizing: border-box; width: 100%; padding: 0.5rem; margin-top: 0.25rem; font: inherit; }
-  .error { color: #c62828; margin: 0.25rem 0 0; }
-  .message { padding: 0.75rem; border: 1px solid currentColor; border-radius: 0.25rem; }
-  button { margin-top: 1.5rem; padding: 0.5rem 1.25rem; font: inherit; }
-  /* The one button that sends the form: filled, the width of the form. */
-  .primary { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; padding: 0.7rem 1.25rem; border: 0; border-radius: 0.375rem; background: #1d4ed8; color: #fff; font-weight: 600; cursor: pointer; }
-  .primary:hover { background: #1e40af; }
-  .primary:active { background: #1e3a8a; transform: translateY(1px); }
-  .primary:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
-  .primary:disabled { cursor: progress; }
-  @media (prefers-color-scheme: dark) {
-    .primary { background: #2563eb; }
-    .primary:hover { background: #1d4ed8; }
-    .primary:focus-visible { outline-color: #60a5fa; }
+  /* The look of the pages. It is one cascade layer, so a rule outside the
+     layer wins over every rule here, whatever the two selectors are. The
+     variables on :root are the look's settings; README.md lists them. */
+  @layer defaults {
+    :root {
+      color-scheme: light dark;
+      --background-color: Canvas;
+      --text-color: CanvasText;
+      --muted-color: color-mix(in srgb, var(--text-color) 75%, transparent);
+      --border-color: currentColor;
+      --error-color: #c62828;
+      --accent-color: #1d4ed8;
+      --accent-text-color: #fff;
+      --radius: 0.375rem;
+      --font: system-ui, sans-serif;
+      --width: 26rem;
+      --button-width: 100%;
+      background: var(--background-color);
+      color: var(--text-color);
+      accent-color: var(--accent-color);
+      font-family: var(--font);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --accent-color: #2563eb; }
+    }
+    body { max-width: var(--width); margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
+    main > h1 { font-size: 1.5rem; }
+    .field label { display: block; margin-top: 1rem; font-weight: 600; }
+    .field .hint { font-weight: normal; color: var(--muted-color); }
+    .field .hint::before { content: "("; }
+    .field .hint::after { content: ")"; }
+    .field input { display: block; box-sizing: border-box; width: 100%; padding: 0.5rem; margin-top: 0.25rem; font: inherit; }
+    .field .error { color: var(--error-color); margin: 0.25rem 0 0; }
+    .alert { padding: 0.75rem; border: 1px solid var(--border-color); border-radius: calc(var(--radius) * 2 / 3); }
+    .primary, dialog button { padding: 0.5rem 1.25rem; font: inherit; }
+    /* The one button that sends the form: filled, the width of the form
+       unless --button-width says otherwise, and centred when narrower. */
+    .primary { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: var(--button-width); margin: 1.5rem auto 0; padding: 0.7rem 1.25rem; border: 0; border-radius: var(--radius); background: var(--accent-color); color: var(--accent-text-color); font-weight: 600; cursor: pointer; }
+    .primary:hover { background: color-mix(in srgb, var(--accent-color) 85%, black); }
+    .primary:active { background: color-mix(in srgb, var(--accent-color) 70%, black); transform: translateY(1px); }
+    .primary:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+    .primary:disabled { cursor: progress; }
+    @media (prefers-color-scheme: dark) {
+      .primary:focus-visible { outline-color: color-mix(in srgb, var(--accent-color) 60%, white); }
+    }
+    dialog { max-width: 22rem; padding: 1.25rem; border: 1px solid var(--border-color); border-radius: calc(var(--radius) * 4 / 3); background: var(--background-color); color: var(--text-color); }
+    dialog h2 { font-size: 1.15rem; margin-top: 0; }
+    dialog .actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   }
+</style>
+<style>
+  /* What the pages need in order to work, whatever their look. The
+     selectors start from an id so that a general rule in an installer's
+     stylesheet, such as one for every span, does not undo them. */
   /* While a signup is sent, the page's script marks the button busy: a
-     spinning ring and "Creating your account..." in place of its label. */
-  .spinner, .busy-label { display: none; }
-  .primary.busy .label { display: none; }
-  .primary.busy .busy-label { display: inline; }
-  .primary.busy .spinner { display: inline-block; width: 1em; height: 1em; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .primary.busy .spinner { animation: none; } }
-  /* An open dialog without a script is not modal, so its shadow stands in
-     for the backdrop a modal dialog would get. */
-  dialog[open] { position: fixed; inset: 0; margin: auto; max-width: 22rem; padding: 1.25rem; border: 1px solid currentColor; border-radius: 0.5rem; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5); }
-  dialog h2 { font-size: 1.15rem; margin-top: 0; }
-  .actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-  .actions button { margin-top: 0; }
+     spinning ring and the busy label in place of the label. */
+  #signup-button .spinner, #signup-button .busy-label { display: none; }
+  #signup-button.busy .label { display: none; }
+  #signup-button.busy .busy-label { display: inline; }
+  #signup-button.busy .spinner { display: inline-block; width: 1em; height: 1em; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: signup-spin 0.8s linear infinite; }
+  @keyframes signup-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #signup-button.busy .spinner { animation: none; } }
+  /* An open dialog without a script is not modal, so it is placed over
+     the form here, and its shadow stands in for the backdrop a modal
+     dialog would get. */
+  #email-in-use[open] { position: fixed; inset: 0; margin: auto; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5); }
 </style>
 </head>
-<body>
+<body data-page="{{if .Done}}signup_confirmation{{else}}signup{{end}}">
 {{with .Text.Header}}<header>{{.}}</header>{{end}}
+<main>
 <h1>{{.Text.Title}}</h1>
 {{if .Done}}
+<div class="confirmation">
 {{if and .Text.Message (not .Kept)}}
-<div class="confirmation">{{.Text.Message}}</div>
+{{.Text.Message}}
 {{else if .Message}}
 <p>{{.Message}}</p>
 {{else if .Kept}}
@@ -61,28 +95,43 @@
 {{else}}
 <p>Your account <strong>{{.ID}}</strong> was created.</p>
 {{end}}
+</div>
 {{else}}
 {{with .Text.Intro}}<div class="intro">{{.}}</div>{{end}}
-{{with .Message}}<p class="message">{{.}}</p>{{end}}
+{{with .Message}}<p class="alert">{{.}}</p>{{end}}
 <form id="signup" method="post" action=""{{if .Multipart}} enctype="multipart/form-data"{{end}}>
+<div class="fields">
 {{range .Fields}}
-  <label for="{{.Name}}">{{.Label}}{{with .Hint}} <span class="hint">({{.}})</span>{{end}}</label>
-  {{if eq .Builtin "avatar" -}}
-  <input id="{{.Name}}" name="{{.Name}}" type="file" accept="image/jpeg,image/png"{{if .Required}} required{{end}}>
-  {{- else if eq .Builtin "password" -}}
-  <input id="{{.Name}}" name="{{.Name}}" type="password" minlength="{{$.MinPasswordLength}}" autocomplete="{{.Autocomplete}}" required>
-  <label for="password_repeat">{{$.Text.RepeatPassword}}</label>
-  <input id="password_repeat" name="password_repeat" type="password" minlength="{{$.MinPasswordLength}}" autocomplete="{{.Autocomplete}}" required>
+  {{if eq .Builtin "password" -}}
+  <div class="field-group" data-group="password">
+    <div class="field{{if .Error}} invalid{{end}}" data-field="{{.Name}}">
+      <label for="{{.Name}}">{{.Label}}{{with .Hint}} <span class="hint">{{.}}</span>{{end}}</label>
+      <input id="{{.Name}}" name="{{.Name}}" type="password" minlength="{{$.MinPasswordLength}}" autocomplete="{{.Autocomplete}}" required>
+    </div>
+    <div class="field{{if .Error}} invalid{{end}}" data-field="password_repeat">
+      <label for="password_repeat">{{$.Text.RepeatPassword}}</label>
+      <input id="password_repeat" name="password_repeat" type="password" minlength="{{$.MinPasswordLength}}" autocomplete="{{.Autocomplete}}" required>
+      {{with .Error}}<p class="error">{{.}}</p>{{end}}
+    </div>
+  </div>
   {{- else -}}
-  <input id="{{.Name}}" name="{{.Name}}"{{if eq .Builtin "mail"}} type="email"{{end}} value="{{.Value}}"{{if eq .Builtin "display_name"}} placeholder="{{.Placeholder}}"{{end}} autocomplete="{{.Autocomplete}}"{{if eq .Builtin "user_id"}} autocapitalize="none" spellcheck="false"{{end}}{{if .Required}} required{{end}}>
+  <div class="field{{if .Error}} invalid{{end}}" data-field="{{.Name}}">
+    <label for="{{.Name}}">{{.Label}}{{with .Hint}} <span class="hint">{{.}}</span>{{end}}</label>
+    {{if eq .Builtin "avatar" -}}
+    <input id="{{.Name}}" name="{{.Name}}" type="file" accept="image/jpeg,image/png"{{if .Required}} required{{end}}>
+    {{- else -}}
+    <input id="{{.Name}}" name="{{.Name}}"{{if eq .Builtin "mail"}} type="email"{{end}} value="{{.Value}}"{{if eq .Builtin "display_name"}} placeholder="{{.Placeholder}}"{{end}} autocomplete="{{.Autocomplete}}"{{if eq .Builtin "user_id"}} autocapitalize="none" spellcheck="false"{{end}}{{if .Required}} required{{end}}>
+    {{- end}}
+    {{with .Error}}<p class="error">{{.}}</p>{{end}}
+  </div>
   {{- end}}
-  {{with .Error}}<p class="error">{{.}}</p>{{end}}
 {{end}}
+</div>
   <button type="submit" id="signup-button" class="primary"><span class="spinner" aria-hidden="true"></span><span class="label">{{.Text.Button}}</span><span class="busy-label">{{.Text.ButtonBusy}}</span></button>
 </form>
-{{if .Text.SignIn}}<div class="signin">{{.Text.SignIn}}</div>{{else}}{{with .LoginURL}}<p>Already have an account? <a href="{{.}}">Sign in</a>.</p>{{end}}{{end}}
+{{if or .Text.SignIn .LoginURL}}<div class="signin">{{if .Text.SignIn}}{{.Text.SignIn}}{{else}}<p>Already have an account? <a href="{{.LoginURL}}">Sign in</a>.</p>{{end}}</div>{{end}}
 {{if .EmailInUse}}
-<dialog open aria-labelledby="in-use-title">
+<dialog open id="email-in-use" aria-labelledby="in-use-title">
   <h2 id="in-use-title">You may already have an account</h2>
   <p>The email address <strong>{{.Email}}</strong> already has an account, so a new one was not created.</p>
   <p>Sign in with it, or reset its password if you have forgotten it.</p>
@@ -93,6 +142,7 @@
 </dialog>
 {{end}}
 {{end}}
+</main>
 {{with .Text.Footer}}<footer>{{.}}</footer>{{end}}
 <script>{{.Script}}</script>
 </body>
