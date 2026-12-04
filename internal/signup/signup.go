@@ -195,8 +195,10 @@ type submission struct {
 	errors         map[string]string // a message per field that is wrong
 }
 
-// username is the username as typed, which the form shows again and a blank
-// display name becomes; id is it lower-cased, the user's ID in LLDAP.
+// username is the username as typed, which the pages show and a blank
+// display name becomes; id is it lower-cased, the user's ID in LLDAP, which
+// the log and the hooks get. The pages show the name the person typed so
+// that they recognize it; a sign-in takes it in any case.
 func (sub submission) username() string { return sub.values[config.FieldUserID] }
 func (sub submission) id() string       { return strings.ToLower(sub.username()) }
 func (sub submission) email() string    { return sub.values[config.FieldMail] }
@@ -241,7 +243,7 @@ func (s *Signup) render(w http.ResponseWriter, status int, sub submission, d pag
 	if d.Done {
 		text = s.texts.confirmation
 	}
-	values := Values{Username: sub.id(), Email: sub.email(), DisplayName: sub.values[config.FieldDisplayName], LoginURL: s.cfg.LoginURL}
+	values := Values{Username: sub.username(), Email: sub.email(), DisplayName: sub.values[config.FieldDisplayName], LoginURL: s.cfg.LoginURL}
 	if values.DisplayName == "" {
 		values.DisplayName = sub.username()
 	}
@@ -254,7 +256,7 @@ func (s *Signup) render(w http.ResponseWriter, status int, sub submission, d pag
 	}
 	d.LoginURL = s.cfg.LoginURL
 	d.Method = s.cfg.Password.Method
-	d.ID = sub.id()
+	d.ID = sub.username()
 	d.Email = sub.email()
 	d.MinPasswordLength = config.MinPasswordLength
 	d.Script = template.JS(pageScript)

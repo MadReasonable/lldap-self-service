@@ -17,7 +17,7 @@ import (
 // Each is "" until the person has typed it: on the form as first shown,
 // all but LoginURL are.
 type Values struct {
-	Username    string // as LLDAP stores it, in lower case
+	Username    string // as typed; LLDAP stores it in lower case
 	Email       string
 	DisplayName string // the username as typed, if the person gave none
 	LoginURL    string // login_url, or ""

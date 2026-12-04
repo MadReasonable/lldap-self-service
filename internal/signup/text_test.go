@@ -74,7 +74,8 @@ func TestSignupPageText(t *testing.T) {
 }
 
 // The confirmation page has its own pieces, with the new user's values in
-// their placeholders, escaped wherever they land.
+// their placeholders, escaped wherever they land. The username is as
+// typed, capitals included.
 func TestConfirmationPageText(t *testing.T) {
 	message := textFile(t, `<p>Hello <b>{{.DisplayName}}</b>, a link went to {{.Email}}.</p>`)
 	s, _, _ := newTestSignup(t, "page:\n  signup:\n    header: Form header\n  signup_confirmation:\n    title: Welcome, {{.Username}}\n"+
@@ -82,8 +83,8 @@ func TestConfirmationPageText(t *testing.T) {
 	f := testkit.With(testkit.Form("Alice", "alice@example.com"), "display_name", "A <b>")
 	w := testkit.Post(s.Handler(), f, nil)
 	wantAll(t, w.Body.String(), []string{
-		"<title>Welcome, alice</title>",
-		"<h1>Welcome, alice</h1>",
+		"<title>Welcome, Alice</title>",
+		"<h1>Welcome, Alice</h1>",
 		`<header><p>Done header</p></header>`,
 		`<div class="confirmation">`,
 		`<p>Hello <b>A &lt;b&gt;</b>, a link went to alice@example.com.</p>`,

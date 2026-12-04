@@ -15,6 +15,7 @@ Before 1.0, a minor release can change config keys.
 ### Changed
 
 - The pages' markup has a `<main>`, the page's name on `<body>`, and a wrapper around each field; they look as before. A hint's parentheses now come from CSS.
+- The confirmation page shows the username as the person typed it, capitals included, where it showed the lower-cased username LLDAP stores.
 - **Breaking:** `title` is now `page.signup.title`; a config that still has `title` is refused as an unknown key.
 - The confirmation page, shown after a completed signup, has a heading of its own, "Account created" unless `page.signup_confirmation.title` gives another, in place of the form's.
 - The Sign up button is filled and as wide as the form, and while a signup is sent it is disabled and shows a spinner and "Creating your account...", so a slow signup is not sent twice.

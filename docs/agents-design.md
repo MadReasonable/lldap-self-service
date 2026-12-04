@@ -217,6 +217,7 @@ Decided against, cropping to a square: where to crop is a choice about someone's
 
 Of the default form's names, only the first name is required: not everyone has a last name, and a blank display name becomes the username as typed, as it does on a form without the display name field.
 The username is stored lower-cased, as LLDAP stores user IDs, but the display name keeps the capitals the person typed, so `AliceB` signs in as `aliceb` and is shown as `AliceB`.
+The pages also show the username as typed, in `{{.Username}}` and the built-in confirmation messages, where they showed the lower-cased ID until 2026-12-04: Lloyd chose that a person sees the name they typed and learns later that it is stored in lower case, over seeing a name they did not type and not knowing why. The log and the hooks' JSON have the lower-cased ID, as LLDAP does.
 The default is applied only when the user is created, so a form shown again after an error keeps the display name field blank as the person left it.
 The field shows the username as its placeholder, so a blank field shows what it will become: the server sets it when it shows the form again, and a small inline script keeps it in step with the username field while the person types.
 The page's Content-Security-Policy allows that one script by its SHA-256 hash and no other, and a unit test checks that the script the page sends matches the hash; without scripts the form works the same, without the live placeholder.
@@ -624,6 +625,7 @@ Decided against, a Dockerfile of the project's own: the official images take all
 CI runs the Docker target on every push to master and every pull request (`.github/workflows/test.yml`), and before every release, so a change that breaks against the real LLDAP or Authelia is caught before it is released.
 
 Verified by the live tests, against LLDAP 0.6.3 in Docker and in a real deployment, and Authelia 4.39.28 in Docker (2026-12-01): signing in once per token; `createUser` with display name, first and last name and a date-and-time attribute, read back in RFC 3339; the `mail` filter ignoring case; group names unique and matched regardless of case; LLDAP refusing an underscore in a new attribute's name; deleting users and groups; Authelia's reset flow from request to sign-in; LLDAP's reset, from request to its link, with the check for an impossible user answering 200 (2026-12-01); and, over LDAP and LDAPS, reading the base DN before a bind, an admin setting a new user's password with Password Modify, signing in with that password, spaces kept, a wrong admin password refused, and an LDAPS certificate checked against its name (2026-12-01).
+Also verified there (2026-12-04, `TestLiveAutheliaUsernameCase`): a username typed with capitals at signup is stored lower-cased, and Authelia takes the name as typed both to sign in and to start a reset; the session Authelia then holds has the lower-cased username, which is the `uid` LLDAP returns. LLDAP's `createUser` given an ID with capitals answers with the lower-cased ID (checked by hand, 2026-12-04).
 
 ## Open decisions
 

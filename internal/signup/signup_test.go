@@ -103,8 +103,10 @@ func TestSignupWithoutOptionalNames(t *testing.T) {
 	if u.DisplayName != "BertK" {
 		t.Errorf("display name '%s', want the username as typed, 'BertK'", u.DisplayName)
 	}
-	if !strings.Contains(w.Body.String(), "enter the username <strong>bertk</strong>") {
-		t.Errorf("the page does not give the username to sign in with; body:\n%s", w.Body)
+	// The page shows the username as the person typed it, so they
+	// recognize it; LLDAP takes it in any case at a sign-in.
+	if !strings.Contains(w.Body.String(), "enter the username <strong>BertK</strong>") {
+		t.Errorf("the page does not give the username as typed, 'BertK', to sign in with; body:\n%s", w.Body)
 	}
 	if _, ok := u.Attributes["last_name"]; ok {
 		t.Error("an empty last name was set; it should be left unset")

@@ -123,7 +123,7 @@ In LLDAP everything a user has is an attribute: `user_id`, `mail` and `display_n
 The service handles those six itself, as described below, and fills any other attribute from a line of text.
 Left out, the form takes a username, an email address, a first name and, optionally, a display name and a last name.
 Every form has the username and the email address, `user_id` and `mail`, since LLDAP cannot create a user without them.
-A username must be 2 to 32 letters, digits, dots, hyphens or underscores, starting with a letter or digit, and is stored lower-cased, since LLDAP stores user IDs that way.
+A username must be 2 to 32 letters, digits, dots, hyphens or underscores, starting with a letter or digit, and is stored lower-cased, since LLDAP stores user IDs that way. The pages show it as typed, and a sign-in takes it in any case.
 The field asks browsers not to fill it in, since a browser that does fills it with a saved email address.
 The display name is how applications show the person, such as through the `name` claim of an OpenID Connect provider that reads LLDAP, and is the username as typed, with its capitals, if left blank or not on the form; the first and last names go into LLDAP's built-in `first_name` and `last_name` attributes.
 A photo, if the form has that field, may be a JPEG or PNG of up to 10 MB; the service scales it to fit 512 pixels a side, turns it upright as the camera recorded, and stores it as LLDAP's `avatar`.
@@ -244,7 +244,7 @@ Both can hold placeholders, which the service fills in with the person's input:
 
 | Placeholder | Value |
 |---|---|
-| `{{.Username}}` | The username, in lower case, as LLDAP stores it. |
+| `{{.Username}}` | The username as typed. LLDAP stores it in lower case, and a sign-in takes it in any case. |
 | `{{.Email}}` | The email address. |
 | `{{.DisplayName}}` | The display name, or the username as typed if none was given. |
 | `{{.LoginURL}}` | `login_url`, or nothing if the config has none. |

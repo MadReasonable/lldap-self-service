@@ -835,6 +835,105 @@ func TestLiveAuthelia(t *testing.T) {
 	})
 }
 
+// TestLiveAutheliaUsernameCase signs up with capitals in the username, which
+// the pages show back as typed while LLDAP stores it lower-cased, and then
+// uses the name as typed where a person would: signing in to Authelia, and
+// asking Authelia for a reset. The pages can show the typed name only
+// because both work. It needs Mailpit, so it runs only on the throwaway
+// stack.
+func TestLiveAutheliaUsernameCase(t *testing.T) {
+	eachTarget(t, func(t *testing.T, tg liveTarget) {
+		if tg.mail == "" {
+			t.Skip("reads the email from Mailpit; runs only with -live.docker")
+		}
+		id := liveName("case")
+		typed := strings.ToUpper(id[:1]) + id[1:len(id)-4] + strings.ToUpper(id[len(id)-4:])
+		if typed == id {
+			t.Fatalf("the test's username '%s' has no letters to capitalize", id)
+		}
+		email := liveAddress(id)
+		forget(t, tg, id)
+		h := liveForm(t, tg.with(t, func(*config.Config) {}), tg.lldap, tg.step)
+		f := testkit.Values(map[string]string{"user_id": typed, "mail": email, "first_name": "Live"})
+		w := testkit.Post(h, f, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("signup: status %d, body:\n%s", w.Code, w.Body)
+		}
+		if !strings.Contains(w.Body.String(), "<strong>"+typed+"</strong>") {
+			t.Errorf("the confirmation page does not show the username as typed, '%s':\n%s", typed, w.Body)
+		}
+		if u := liveUser(t, tg, id); u.ID != id {
+			t.Errorf("LLDAP stores the user as '%s', want '%s'", u.ID, id)
+		}
+
+		jar, _ := cookiejar.New(nil)
+		web := *tg.web
+		web.Jar = jar
+		api := func(path string, body map[string]any) {
+			t.Helper()
+			b, _ := json.Marshal(body)
+			resp, err := web.Post(tg.cfg.Authelia.URL+path, "application/json", bytes.NewReader(b))
+			if err != nil {
+				t.Fatalf("%s: %v", path, err)
+			}
+			defer resp.Body.Close()
+			raw, _ := io.ReadAll(resp.Body)
+			if resp.StatusCode != http.StatusOK || strings.Contains(string(raw), `"KO"`) {
+				t.Fatalf("%s: status %d: %s", path, resp.StatusCode, raw)
+			}
+		}
+		chosen := "Live-" + randomHex(12)
+		api("/api/reset-password/identity/finish", map[string]any{"token": resetToken(t, tg, email)})
+		api("/api/reset-password", map[string]any{"password": chosen})
+
+		// Signing in with the name as typed.
+		web.Jar, _ = cookiejar.New(nil)
+		api("/api/firstfactor", map[string]any{"username": typed, "password": chosen, "keepMeLoggedIn": false})
+		resp, err := web.Get(tg.cfg.Authelia.URL + "/api/state")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var state struct {
+			Data struct {
+				Username            string `json:"username"`
+				AuthenticationLevel int    `json:"authentication_level"`
+			} `json:"data"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&state); err != nil || !strings.EqualFold(state.Data.Username, id) || state.Data.AuthenticationLevel < 1 {
+			t.Fatalf("after signing in as '%s', Authelia's state is %+v (%v); want '%s' signed in", typed, state.Data, err, id)
+		}
+		t.Logf("signed in as '%s'; Authelia's session has the username '%s'", typed, state.Data.Username)
+
+		// Asking for a reset with the name as typed. Authelia answers the
+		// same whether or not it knows the name, so the email is the proof.
+		before := mailCount(t, tg, email)
+		web.Jar, _ = cookiejar.New(nil)
+		api("/api/reset-password/identity/start", map[string]any{"username": typed})
+		deadline := time.Now().Add(30 * time.Second)
+		for mailCount(t, tg, email) == before {
+			if time.Now().After(deadline) {
+				t.Fatalf("no reset email to '%s' within 30 seconds of asking as '%s'", email, typed)
+			}
+			time.Sleep(time.Second)
+		}
+	})
+}
+
+// mailCount is how many emails Mailpit holds for address.
+func mailCount(t *testing.T, tg liveTarget, address string) int {
+	t.Helper()
+	var found struct {
+		Messages []struct {
+			ID string `json:"ID"`
+		} `json:"messages"`
+	}
+	if err := getJSON(tg.mail+"/api/v1/search?query="+queryEscape("to:"+address), &found); err != nil {
+		t.Fatalf("asking Mailpit for the emails to '%s': %v", address, err)
+	}
+	return len(found.Messages)
+}
+
 // TestLiveLLDAPReset signs up with password.method lldap and follows
 // LLDAP's email as far as its reset link: the unit tests' fake only assumes
 // LLDAP's endpoint, read from source. Choosing the password goes on in
