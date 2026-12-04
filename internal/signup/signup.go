@@ -64,13 +64,44 @@ const pageScript = `const u = document.getElementById('user_id'), d = document.g
 	` if (f && b) { const busy = (on) => { b.disabled = on; b.classList.toggle('busy', on); b.setAttribute('aria-busy', on); };` +
 	` f.addEventListener('submit', () => busy(true)); window.addEventListener('pageshow', () => busy(false)); }`
 
-// contentSecurityPolicy allows the page its own inline styles, the one
-// script above by its hash, and posts to itself, and nothing else.
-var contentSecurityPolicy = func() string {
+// contentSecurityPolicy is the Content-Security-Policy header of every
+// page. It allows the page its own inline styles, the one script above by
+// its hash, posts to itself, and images, fonts and linked stylesheets from
+// the sources the config lists; default-src 'none' refuses everything
+// else, such as frames and other scripts.
+func contentSecurityPolicy(sources config.SourcesConfig) string {
+	// A source as the header writes it: the two words are keywords there,
+	// and an origin is itself. The config has checked each one.
+	directive := func(name string, always string, list []string) string {
+		d := name
+		if always != "" {
+			d += " " + always
+		}
+		for _, source := range list {
+			switch source {
+			case config.SourceSelf:
+				d += " 'self'"
+			case config.SourceData:
+				d += " data:"
+			default:
+				d += " " + source
+			}
+		}
+		if d == name {
+			d += " 'none'"
+		}
+		return d
+	}
 	sum := sha256.Sum256([]byte(pageScript))
-	return "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" +
-		base64.StdEncoding.EncodeToString(sum[:]) + "'; form-action 'self'"
-}()
+	return strings.Join([]string{
+		"default-src 'none'",
+		directive("img-src", "", sources.Images),
+		directive("font-src", "", sources.Fonts),
+		directive("style-src", "'unsafe-inline'", sources.Stylesheets),
+		"script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'",
+		"form-action 'self'",
+	}, "; ")
+}
 
 // Signup serves the form, whose fields the config lists. A signup runs, in
 // order: the pre hook, which can refuse it; creating the user and adding
@@ -84,6 +115,7 @@ type Signup struct {
 	dir     Directory
 	step    password.Step
 	texts   *texts
+	policy  string // the Content-Security-Policy header
 	limiter *Limiter
 	proxies []netip.Prefix
 	log     *slog.Logger
@@ -102,6 +134,7 @@ func New(cfg *config.Config, dir Directory, step password.Step, log *slog.Logger
 		dir:     dir,
 		step:    step,
 		texts:   texts,
+		policy:  contentSecurityPolicy(cfg.Page.Sources),
 		limiter: NewLimiter(time.Duration(cfg.Limits.Window), cfg.Limits.PerAddress, cfg.Limits.Total),
 		proxies: cfg.Proxies(),
 		log:     log,
@@ -215,7 +248,7 @@ func (s *Signup) render(w http.ResponseWriter, status int, sub submission, d pag
 		d.Fields = append(d.Fields, v)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
+	w.Header().Set("Content-Security-Policy", s.policy)
 	w.WriteHeader(status)
 	if err := page.Execute(w, d); err != nil {
 		s.log.Error("rendering the page", "err", err)

@@ -238,7 +238,7 @@ page:
 
 Text is shown as text: a `<` in it appears as a `<`.
 A file is HTML of your own and is put on the page as it is.
-The page's content security policy lets it load nothing from another address, so an `<img>` or a linked stylesheet in a file does not load.
+An `<img>`, a font or a linked stylesheet in a file loads only from the sources the config allows; see "Images, fonts and stylesheets".
 
 Both can hold placeholders, which the service fills in with the person's input:
 
@@ -268,6 +268,41 @@ With `password.method: command`, the confirmation page shows the password progra
 If you set `message`, the page shows `message` and not the line, so put `{{.CommandMessage}}` in `message` where the line belongs; a `message` without it never shows the line, even when the line is the person's password.
 If the password step fails and `password.on_failure` is `keep`, the page says the account was created but setting up its password failed, and `message` is not shown.
 The messages under fields and above the form, such as "That username is taken", are fixed.
+
+### Images, fonts and stylesheets
+
+A file of HTML can use an image, a font or a stylesheet, and the browser loads each one only from a source the config allows.
+There is one list of sources per kind:
+
+```yaml
+page:
+  sources:
+    images: [self, data, https://cdn.example.com]
+    fonts: [self]
+    stylesheets: [self]
+```
+
+A source is one of three things:
+
+| Source | Allows |
+|---|---|
+| `self` | The address the page itself came from: the same scheme, host and port. |
+| An origin, such as `https://cdn.example.com` or `http://10.0.0.5:8080` | That scheme, host and port. It has no path after it, and no `*`. |
+| `data` | A `data:` URL, where the image or font is written into the page or stylesheet itself. Images and fonts only. |
+
+A list left out is `[self]`, and an empty list, `[]`, allows no source of that kind.
+The service enforces the lists by sending them to the browser in the page's `Content-Security-Policy` header, which also allows the page's own styles and its one script, and refuses everything else, such as scripts of yours and frames.
+
+Five things follow from how browsers apply the lists:
+
+- The service itself serves only the two pages, so `self` reaches a file only when a proxy in front serves it under the same name as the pages.
+- A font or image that a linked stylesheet loads is checked against the font or image list, not the stylesheet list. A stylesheet from one address that loads fonts from a second needs each address in its own list.
+- A page served over HTTPS does not load a font or stylesheet from an `http://` origin, whatever the list holds; the browser refuses the mix.
+- A `<style>` element in a file works whatever the stylesheet list holds; the list is for `<link rel="stylesheet">`.
+- An `<svg>` drawing written out in a file is part of the page, not a load, so it is shown whatever the image list holds; the list is for an `<img>` and for anything the drawing itself points to at another address.
+
+A source you list is one you trust.
+A stylesheet from it can change how the form looks, and whoever runs it sees the address of each person who opens the page.
 
 ### Pending signups and cleanup
 
@@ -425,6 +460,17 @@ A relative path is relative to the config file's folder, the files are read at s
 | `page.signup_confirmation.header` | none | A block above the heading. |
 | `page.signup_confirmation.message` | a message for the password method | The page's message to the new user. |
 | `page.signup_confirmation.footer` | none | A block below everything. |
+
+### Page sources
+
+Where the pages may load images, fonts and stylesheets from; see "Images, fonts and stylesheets".
+Each key is a list of sources: `self`, an origin such as `https://cdn.example.com`, or `data`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `page.sources.images` | `[self]` | Sources of images. |
+| `page.sources.fonts` | `[self]` | Sources of fonts. |
+| `page.sources.stylesheets` | `[self]` | Sources of linked stylesheets. `data` is not allowed, and the pages' own inline styles need no entry. |
 
 ### Signup
 

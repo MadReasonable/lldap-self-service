@@ -58,6 +58,7 @@ Turns the YAML file into a `Config`: decode strictly, then `Complete()` fills in
 The form and the signup flow.
 `Signup.Handler()` serves the page and takes posts, refusing cross-origin ones; `read()` and `validate()` check the fields; the limiter (`limit.go`) counts attempts per address and in total; `create()` runs the steps.
 `page.html` is the one embedded template, with one inline script that the Content-Security-Policy allows by its hash.
+`contentSecurityPolicy()` builds that header for each instance, with the sources of images, fonts and stylesheets that `page.sources` lists (`config/sources.go` checks them).
 `text.go` holds the pieces of text the config can replace on each page (`config/page.go` lists them): it reads their files, tries each piece when the service starts, and fills in a person's values for the template.
 
 ### `internal/avatar`

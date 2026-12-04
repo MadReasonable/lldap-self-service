@@ -7,6 +7,7 @@ Before 1.0, a minor release can change config keys.
 ### Added
 
 - Page text, `page.signup` and `page.signup_confirmation`: each page's heading, tab title, button labels, sign-in line and message, and blocks above and below, given as plain text in the config or as a file of HTML, with placeholders for the username, email address, display name, sign-in link and the line the password program wrote.
+- `page.sources.images`, `page.sources.fonts` and `page.sources.stylesheets`: where the pages may load each kind from, as lists of `self`, an origin such as `https://cdn.example.com`, or `data`. Each defaults to `[self]`, where before the pages could load none.
 
 ### Changed
 

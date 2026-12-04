@@ -34,6 +34,10 @@ password:
   method: form
 login_url: https://home.example.com
 page:
+  sources:
+    images: [self, data, 'https://cdn.example.com']
+    fonts: []
+    stylesheets: ['https://cdn.example.com']
   signup:
     browser_title: Join
     title: Join us
@@ -160,7 +164,10 @@ func TestShowSaysWhereValuesCameFrom(t *testing.T) {
 			"login_url: https://login.example.com # from authelia.url",
 			"form: # default form",
 			"after: 0 # cleanup is off",
+			"images: [self] # default",
+			"stylesheets: [self] # default",
 		}, []string{"\n  url: https://login.example.com #", "hooks:"}},
+		{"page text", []string{"images: [self, data, 'https://cdn.example.com']\n", "fonts: []\n", "stylesheets: ['https://cdn.example.com']\n"}, nil},
 		{"only login_url", []string{
 			"url: https://auth.example.com # from login_url, without its query",
 			"cleanup: # ignored: cleanup is off",

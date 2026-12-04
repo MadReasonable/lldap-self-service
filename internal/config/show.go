@@ -101,11 +101,24 @@ func (c *Config) shown() *yaml.Node {
 	return root
 }
 
-// shownPage prints each page's browser_title, then each of its pieces
-// that has text or a file; a piece left to the page has neither.
+// shownPage prints the lists of sources, then each page's browser_title
+// and each of its pieces that has text or a file; a piece left to the
+// page has neither.
 func (c *Config) shownPage() *yaml.Node {
 	pages := map[string]*yaml.Node{}
 	page := mapping()
+	sources := mapping()
+	for _, l := range []struct {
+		name string
+		list []string
+	}{
+		{"images", c.Page.Sources.Images},
+		{"fonts", c.Page.Sources.Fonts},
+		{"stylesheets", c.Page.Sources.Stylesheets},
+	} {
+		c.put(sources, l.name, list(l.list), c.from(isDefault, "page", "sources", l.name))
+	}
+	c.put(page, "sources", sources, "")
 	for _, p := range []struct{ key, browserTitle, title string }{
 		{PageSignup, c.Page.Signup.BrowserTitle, c.Page.Signup.Title},
 		{PageConfirmation, c.Page.Confirmation.BrowserTitle, c.Page.Confirmation.Title},

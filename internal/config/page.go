@@ -2,8 +2,9 @@ package config
 
 import "fmt"
 
-// PageConfig is the text of the service's pages, one section per page,
-// named for the page's purpose.
+// PageConfig is what an installer can change about the service's pages:
+// their text, one section per page, named for the page's purpose, and the
+// sources they may load from (see SourcesConfig).
 //
 // A page has a fixed set of places where the config can replace the text,
 // such as its title or the label of its button. A piece is the text at one
@@ -16,6 +17,8 @@ import "fmt"
 // browser_title, the title in the browser's tab, is the exception: a tab
 // shows only text, so it has no file.
 type PageConfig struct {
+	// Sources applies to every page.
+	Sources      SourcesConfig          `yaml:"sources"`
 	Signup       SignupPageConfig       `yaml:"signup"`
 	Confirmation ConfirmationPageConfig `yaml:"signup_confirmation"`
 }
@@ -145,6 +148,9 @@ func (c *Config) Piece(key string) Piece {
 // can show. It runs after completePassword, which settles the method and
 // login_url that two of the pieces depend on.
 func (c *Config) completePage() error {
+	if err := c.completeSources(); err != nil {
+		return err
+	}
 	for _, ref := range c.Page.pieces() {
 		if *ref.text != "" && *ref.file != "" {
 			return fmt.Errorf("%s and %s_file are both set; give the text, or a file of HTML, not both", ref.key, ref.key)

@@ -67,7 +67,16 @@
 # line the password program wrote. Left out, header, intro and footer are
 # empty, and the others are the text shown here; signin and message have
 # built-in text that depends on the config.
+# page.sources lists where the pages may load images, fonts and linked
+# stylesheets from, for the HTML in those files. A source is self, the
+# address the page came from; an origin, such as https://cdn.example.com,
+# with no path; or data, for an image or font written into the page or
+# stylesheet as a data: URL. A list left out is [self], and [] allows none.
 #page:
+#  sources:
+#    images: [self]
+#    fonts: [self]
+#    stylesheets: [self]
 #  signup:
 #    browser_title: Sign up
 #    title: Sign up

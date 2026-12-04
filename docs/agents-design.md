@@ -268,6 +268,33 @@ Decided against, making the text itself the link: it would be the one piece wher
 
 Decided against for now, a template that replaces the entire page: with every piece able to be a file, it would add only the ability to rearrange the page, and it would stop an installer's page from following the built-in one when a release adds to it.
 
+### The pages' Content-Security-Policy
+
+Every page is sent with a `Content-Security-Policy` header, which tells the browser what the page may load and run; the browser refuses the rest.
+It is there so that markup which reached the page against the service's intent, through a bug in escaping, could not run a script or send what a person typed to another address.
+`contentSecurityPolicy()` builds it once per instance, from the config:
+
+- `default-src 'none'` refuses every kind of load the policy does not name, such as frames and media.
+- `script-src` allows the page's one script by its hash (see "Names") and no other; an installer's file cannot add a script, and no setting changes that.
+- `style-src 'unsafe-inline'` allows the page's own `<style>`, and a `<style>` in an installer's file, since the page's rules are inline and a hash per file would break on every edit.
+- `form-action 'self'` lets the form post only to the service.
+- `img-src`, `font-src` and the rest of `style-src` hold the sources in `page.sources.images`, `fonts` and `stylesheets`.
+
+The policy was in the first commit with nothing listed for images, fonts or linked stylesheets, which `default-src 'none'` then refused; that was not a decision of Lloyd's, and the lists are what he decided once pieces could be files of HTML (2026-12-04).
+Each list defaults to `[self]`, the page's own origin, and an empty list allows none, so an installer can close what the default opens.
+The service serves nothing but the pages, so `self` reaches a file only behind a proxy that serves one under the same name; no guard stops an installer from listing it without one (Lloyd).
+
+A source is `self`, an origin, or `data`.
+An origin is a scheme, host and optional port, `http://` or `https://`, checked by one pattern in `config/sources.go`; a path, a wildcard, and anything with a space, quote or semicolon are refused when the config is read, because the sources are written into a header and a looser pattern could add a directive to it.
+`http://` is accepted although a page served over HTTPS will not load a font or stylesheet from it: the service cannot know what scheme a proxy in front serves, so the browser decides (Lloyd).
+`data` allows `data:` URLs for images and fonts, where the bytes are written in place of an address, as stylesheets often embed small images; such a load makes no request and an image cannot run a script, so it adds no way out of the page. It is refused for stylesheets, which have no use for it with inline styles allowed.
+`data` is not in the defaults, to keep the default policy the smallest that is useful (Claude's call).
+
+A listed source is trusted: its stylesheet can restyle the form, and it sees the address of everyone who opens a page.
+The service sends no `Referrer-Policy`, so such a source also sees the page's URL; adding one was raised and not asked for (2026-12-04).
+The config words are `self` and `data`, not the header's `'self'` and `data:`, so a list reads as YAML with no quoting.
+Decided against, a list for scripts: an installer's script could read the password as it is typed, and nothing an installer has asked for needs one.
+
 ### Limits and cross-site posts
 
 The service counts attempts in a sliding window, per client address and in total.
@@ -484,7 +511,7 @@ An interface lives with the code that uses it, as Go prefers: `signup.Directory`
 The config describes a program as `config.CommandConfig`, the YAML's shape, and hands the runner a `command.Command`, so `command` knows nothing of the config file.
 The clients are tested against `httptest` servers that answer as LLDAP 0.6.3 and Authelia 4.39.28 do, from source, and programs are tested as shell scripts the tests write.
 
-The page is one embedded template, and one inline script that the Content-Security-Policy allows by its hash, with nothing else allowed, so the form works with any proxy and needs no static files; the only files it takes are those the config names for its text (see "The pages' text").
+The page is one embedded template, and one inline script that the Content-Security-Policy allows by its hash, so the form works with any proxy and needs no static files; the only files it takes are those the config names for its text (see "The pages' text").
 The script also disables the Sign up button once the form is sent, and shows a spinner and "Creating your account..." in its place, so a slow signup is not sent twice; CSS has no state for a form that has been sent, so this needs the script, and without it the form works as before (browser check in headless Chrome, 2026-12-02).
 It marks the button busy on the form's submit event, which the browser fires only after its own checks of the fields pass, and makes it ready again on pageshow, for a page the browser restores from its cache with Back; the restore from cache was not tried.
 
@@ -542,5 +569,5 @@ Verified by the live tests, against LLDAP 0.6.3 in Docker and in a real deployme
   Changing the email address is not part of it, since the new address would need verifying, which the service cannot do without mail of its own (see "Revealing that an email address has an account"); changing the password is Authelia's settings page.
 - To do: invites, links an admin gives out that let a person sign up, in place of verifying the address; how they are made and stored, and what each grants, is not decided.
 - Not decided: whether the form should be translatable; its labels, hints and the pieces of "The pages' text" come from the config, and the messages for a wrong field or a refused signup are English and fixed.
-- To do: letting the pages load images, fonts and stylesheets, from a directory the service serves and from addresses the config lists, and a stylesheet of the installer's own; until then the Content-Security-Policy stops an `<img>` in a text file from loading.
+- To do: a directory of images, fonts and stylesheets that the service serves itself, and a stylesheet of the installer's own; until then `self` in `page.sources` reaches a file only behind a proxy that serves one (see "The pages' Content-Security-Policy").
 - Not decided: whether attributes that `setup-lldap` creates for custom fields should be visible to their users in LLDAP; `setup-lldap` creates every attribute hidden and not editable by users, which suits attributes only admins set.

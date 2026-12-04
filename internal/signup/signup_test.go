@@ -245,6 +245,37 @@ func TestScriptMatchesPolicy(t *testing.T) {
 	}
 }
 
+// The policy names the sources the config lists, kind by kind, and keeps
+// what the page itself needs whatever the lists hold: its inline styles,
+// its one script, and posts to itself.
+func TestPolicyListsTheConfigsSources(t *testing.T) {
+	for _, tc := range []struct {
+		config string
+		want   []string
+	}{
+		{"", []string{"default-src 'none'", "img-src 'self'", "font-src 'self'", "style-src 'unsafe-inline' 'self'", "form-action 'self'"}},
+		{"page:\n  sources:\n    images: [self, data, 'https://cdn.example.com']\n    fonts: ['https://fonts.example.com:8443']\n    stylesheets: []\n",
+			[]string{"img-src 'self' data: https://cdn.example.com", "font-src https://fonts.example.com:8443", "style-src 'unsafe-inline'", "script-src 'sha256-"}},
+		{"page:\n  sources:\n    images: []\n    fonts: []\n", []string{"img-src 'none'", "font-src 'none'", "style-src 'unsafe-inline' 'self'"}},
+	} {
+		s, _, _ := newTestSignup(t, tc.config)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+		directives := strings.Split(w.Header().Get("Content-Security-Policy"), "; ")
+		for _, want := range tc.want {
+			found := false
+			for _, d := range directives {
+				if d == want || (strings.HasSuffix(want, "-") && strings.HasPrefix(d, want)) {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("config %q: policy %q lacks the directive %q", tc.config, directives, want)
+			}
+		}
+	}
+}
+
 func TestDisplayNamePlaceholderAfterError(t *testing.T) {
 	s, _, _ := newTestSignup(t, "")
 	f := testkit.With(testkit.With(testkit.Form("Carla", "carla@example.com"), "display_name", ""), "first_name", "")
