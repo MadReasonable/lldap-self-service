@@ -38,6 +38,7 @@ Each has its reasoning in `docs/agents-design.md`, in the section named after it
 Mistakes that compile, pass the nearby tests, and break a rule elsewhere:
 
 - **Adding a config key without its other homes.** A key needs its row in the README's config tables, its place in `config.example.yaml`, and its line in `show-config`'s printer (`internal/config/show.go`). `TestShowPrintsEveryKey` fails until the printer has the key and a config in `showConfigs` sets it, but nothing checks the README or the example config.
+- **Adding a piece of page text in one place.** A piece is the text at one place on a page that the config can replace, such as its title. In the code it is its two keys in the page's config type, its line in `PageConfig.pieces` (`internal/config/page.go`), its field in `pageText` and `shownText` and its line in `loadTexts` (`internal/signup/text.go`), and its place in `page.html`; the printer and `Load` follow `pieces`. A value added to `signup.Values` is one installers' files will name, so it cannot be renamed later.
 - **Comparing group or attribute names with `==`.** Use `directory.SameName`, or the lookup types, so `Pending` and `pending` are the same group, as in LLDAP.
 - **Running a command, or the undo after a failure, on the request's context.** A person closing the page would stop it halfway; commands run under `context.WithoutCancel`, and the undo under a context of its own.
 - **Giving `os/exec` a writer that embeds `bytes.Buffer`.** It inherits `ReadFrom`, which `io.Copy` uses in place of `Write`, so a cap in `Write` never applies (Running a program).
@@ -108,5 +109,5 @@ The live tests in `internal/livetest` run the same code against a real LLDAP, Au
 
 Standard library first.
 The only third-party modules are `go.yaml.in/yaml/v3`, `golang.org/x/image`, for scaling photos, and `github.com/go-ldap/ldap/v3`, for setting passwords through LLDAP's LDAP port; add nothing else without asking.
-The page is one embedded template with no external files or build step.
+The page is one embedded template with no build step; the only files it takes are the HTML files the config names for its text.
 The image is a static binary on distroless, which has no shell.

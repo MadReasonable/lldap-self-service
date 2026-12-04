@@ -147,7 +147,7 @@ func TestDonePageByMethod(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := New(cfg, testkit.NewDirectory(), &testkit.Step{Message: tc.message}, testkit.DiscardLog())
+		s := mustNew(t, cfg, testkit.NewDirectory(), &testkit.Step{Message: tc.message})
 		w := testkit.Post(s.Handler(), testkit.Form("alice", "alice@example.com"), nil)
 		body := w.Body.String()
 		if w.Code != http.StatusOK || !strings.Contains(body, tc.want) || (tc.notWant != "" && strings.Contains(body, tc.notWant)) {
@@ -164,7 +164,7 @@ func TestNoSignInLink(t *testing.T) {
 	}
 	dir := testkit.NewDirectory()
 	dir.Accounts["bob"] = directory.User{ID: "bob", Email: "alice@example.com"}
-	s := New(cfg, dir, &testkit.Step{}, testkit.DiscardLog())
+	s := mustNew(t, cfg, dir, &testkit.Step{})
 	w := testkit.Post(s.Handler(), testkit.Form("alice", "alice@example.com"), nil)
 	if body := w.Body.String(); !strings.Contains(body, "<dialog open") || strings.Contains(body, "href=") {
 		t.Errorf("want the dialog without links:\n%s", body)

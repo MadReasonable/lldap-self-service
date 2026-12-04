@@ -387,6 +387,16 @@ func (tg liveTarget) with(t *testing.T, edit func(*config.Config)) *config.Confi
 	return &c
 }
 
+// liveForm is the signup form for cfg, as serve builds it.
+func liveForm(t *testing.T, cfg *config.Config, dir signup.Directory, step password.Step) http.Handler {
+	t.Helper()
+	s, err := signup.New(cfg, dir, step, liveLog(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.Handler()
+}
+
 func liveLog(t *testing.T) *slog.Logger {
 	if testing.Verbose() {
 		return slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -475,7 +485,7 @@ func TestLiveSignup(t *testing.T) {
 			// Mailpit catches.
 			step = tg.step
 		}
-		h := signup.New(cfg, tg.lldap, step, liveLog(t)).Handler()
+		h := liveForm(t, cfg, tg.lldap, step)
 
 		id := liveName("su")
 		typed := strings.ToUpper(id[:1]) + id[1:] // a capital that the ID drops and the display name keeps
@@ -532,7 +542,7 @@ func TestLiveSignupUndo(t *testing.T) {
 	eachTarget(t, func(t *testing.T, tg liveTarget) {
 		id := liveName("undo")
 		forget(t, tg, id)
-		h := signup.New(tg.with(t, func(*config.Config) {}), tg.lldap, &testkit.Step{Err: fmt.Errorf("refused")}, liveLog(t)).Handler()
+		h := liveForm(t, tg.with(t, func(*config.Config) {}), tg.lldap, &testkit.Step{Err: fmt.Errorf("refused")})
 		f := testkit.Values(map[string]string{"user_id": id, "mail": liveAddress(id), "first_name": "Live"})
 		if w := testkit.Post(h, f, nil); w.Code != http.StatusInternalServerError {
 			t.Errorf("status %d, want 500", w.Code)
@@ -734,7 +744,7 @@ func TestLiveFormFields(t *testing.T) {
 		if err := setup.Prepare(ctx, cfg, tg.lldap, func(string) {}); err != nil {
 			t.Fatalf("setup-lldap: %v", err)
 		}
-		h := signup.New(cfg, tg.lldap, &testkit.Step{}, liveLog(t)).Handler()
+		h := liveForm(t, cfg, tg.lldap, &testkit.Step{})
 
 		id := liveName("form")
 		forget(t, tg, id)
@@ -776,7 +786,7 @@ func TestLiveAuthelia(t *testing.T) {
 		id := liveName("auth")
 		email := liveAddress(id)
 		forget(t, tg, id)
-		h := signup.New(tg.with(t, func(*config.Config) {}), tg.lldap, tg.step, liveLog(t)).Handler()
+		h := liveForm(t, tg.with(t, func(*config.Config) {}), tg.lldap, tg.step)
 		f := testkit.Values(map[string]string{"user_id": id, "mail": email, "first_name": "Live"})
 		if w := testkit.Post(h, f, nil); w.Code != http.StatusOK {
 			t.Fatalf("signup: status %d, body:\n%s", w.Code, w.Body)
@@ -848,7 +858,7 @@ func TestLiveLLDAPReset(t *testing.T) {
 		id := liveName("lreset")
 		email := liveAddress(id)
 		forget(t, tg, id)
-		h := signup.New(cfg, tg.lldap, step, liveLog(t)).Handler()
+		h := liveForm(t, cfg, tg.lldap, step)
 		f := testkit.Values(map[string]string{"user_id": id, "mail": email, "first_name": "Live"})
 		if w := testkit.Post(h, f, nil); w.Code != http.StatusOK {
 			t.Fatalf("signup: status %d, body:\n%s", w.Code, w.Body)
@@ -922,7 +932,7 @@ func TestLiveFormPassword(t *testing.T) {
 			id := liveName(tag)
 			forget(t, tg, id)
 			const chosen = " a password with spaces "
-			h := signup.New(cfg, tg.lldap, step, liveLog(t)).Handler()
+			h := liveForm(t, cfg, tg.lldap, step)
 			if w := testkit.Post(h, testkit.Values(formPost(id, chosen)), nil); w.Code != http.StatusOK {
 				t.Fatalf("signup: status %d, body:\n%s", w.Code, w.Body)
 			}
@@ -982,7 +992,7 @@ func TestLiveFormPasswordFailure(t *testing.T) {
 
 					id := liveName(tc.tag)
 					forget(t, tg, id)
-					h := signup.New(cfg, tg.lldap, step, liveLog(t)).Handler()
+					h := liveForm(t, cfg, tg.lldap, step)
 					if w := testkit.Post(h, testkit.Values(formPost(id, "long enough")), nil); w.Code != http.StatusInternalServerError {
 						t.Errorf("signup: status %d, want 500", w.Code)
 					}

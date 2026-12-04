@@ -4,8 +4,14 @@ Before 1.0, a minor release can change config keys.
 
 ## [Unreleased]
 
+### Added
+
+- Page text, `page.signup` and `page.signup_confirmation`: each page's heading, tab title, button labels, sign-in line and message, and blocks above and below, given as plain text in the config or as a file of HTML, with placeholders for the username, email address, display name, sign-in link and the line the password program wrote.
+
 ### Changed
 
+- **Breaking:** `title` is now `page.signup.title`; a config that still has `title` is refused as an unknown key.
+- The confirmation page, shown after a completed signup, has a heading of its own, "Account created" unless `page.signup_confirmation.title` gives another, in place of the form's.
 - The Sign up button is filled and as wide as the form, and while a signup is sent it is disabled and shows a spinner and "Creating your account...", so a slow signup is not sent twice.
 
 ## [0.1.0] - 2026-12-02

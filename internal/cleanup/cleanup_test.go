@@ -82,7 +82,10 @@ func TestCleanupByCreationDate(t *testing.T) {
 	}
 
 	reset := &testkit.Step{}
-	s := signup.New(cfg, dir, reset, testkit.DiscardLog())
+	s, err := signup.New(cfg, dir, reset, testkit.DiscardLog())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if w := testkit.Post(s.Handler(), testkit.Form("new", "new@example.com"), nil); w.Code != 200 {
 		t.Fatalf("signup: status %d", w.Code)
 	}

@@ -32,10 +32,20 @@ func TestHealthURL(t *testing.T) {
 	}
 }
 
+// form is the service's handler, which answers /health.
+func form(t *testing.T) http.Handler {
+	t.Helper()
+	s, err := signup.New(testkit.Config(t, ""), testkit.NewDirectory(), &testkit.Step{}, testkit.DiscardLog())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.Handler()
+}
+
 // health reads listen from the config and gets 200 from the service's own
 // /health, without LLDAP; anything else answering there is a failure.
 func TestHealth(t *testing.T) {
-	srv := httptest.NewServer(signup.New(testkit.Config(t, ""), testkit.NewDirectory(), &testkit.Step{}, testkit.DiscardLog()).Handler())
+	srv := httptest.NewServer(form(t))
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	write := func(listen string) {
@@ -60,7 +70,7 @@ func TestHealth(t *testing.T) {
 // Where the service serves HTTPS only, health checks over HTTPS, without
 // checking the certificate, which doesn't cover the loopback address.
 func TestHealthOverHTTPS(t *testing.T) {
-	srv := httptest.NewTLSServer(signup.New(testkit.Config(t, ""), testkit.NewDirectory(), &testkit.Step{}, testkit.DiscardLog()).Handler())
+	srv := httptest.NewTLSServer(form(t))
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	text := testkit.BaseConfig + "listen: " + srv.Listener.Addr().String() + "\ntls:\n  cert: /unread/cert.pem\n  key: /unread/key.pem\n  serve: https\n"

@@ -201,6 +201,74 @@ LLDAP 0.6.3 has no such limit.
 
 The form refuses posts from other websites, so a page elsewhere cannot make its visitors' browsers sign people up.
 
+### The pages' text
+
+The service has two pages: the signup page, with the form, and the confirmation page, shown after a completed signup.
+Each page has a fixed set of places where the config can replace the text, and each place has one config key.
+The diagram shows each place with its key:
+
+```
+[ header ]                          [ header ]
+Sign up              <- title       Account created      <- title
+[ intro ]                           Check alex@example.com for an
+  Username                          email with a link ...  <- message
+  Email address                     [ footer ]
+  [ Sign up ]        <- button
+Already have an account? Sign in.   <- signin
+[ footer ]
+```
+
+The keys of the signup page are under `page.signup`, and those of the confirmation page under `page.signup_confirmation`.
+A key's value is plain text.
+To put HTML at a place, set the key with `_file` added to its name instead, such as `header_file`, to the path of a file that contains the HTML.
+The two pages have separate keys, so the confirmation page can have a different header; to show the same header on both, set both `header_file` keys to the same file.
+
+```yaml
+page:
+  signup:
+    title: Join example.com
+    header_file: header.html
+    intro: One account signs you in to everything here.
+    button: Join
+  signup_confirmation:
+    title: Welcome, {{.Username}}
+    header_file: header.html
+    message_file: welcome.html
+```
+
+Text is shown as text: a `<` in it appears as a `<`.
+A file is HTML of your own and is put on the page as it is.
+The page's content security policy lets it load nothing from another address, so an `<img>` or a linked stylesheet in a file does not load.
+
+Both can hold placeholders, which the service fills in with the person's input:
+
+| Placeholder | Value |
+|---|---|
+| `{{.Username}}` | The username, in lower case, as LLDAP stores it. |
+| `{{.Email}}` | The email address. |
+| `{{.DisplayName}}` | The display name, or the username as typed if none was given. |
+| `{{.LoginURL}}` | `login_url`, or nothing if the config has none. |
+| `{{.CommandMessage}}` | With `password.method: command`, the first line the password program wrote to standard output; nothing if it wrote none, and with every other method. |
+
+The first three are meant for the confirmation page.
+On the signup page nobody has an account yet: they are empty when the form is first shown, and hold what the person typed when the form is shown again after a refused signup.
+`{{.LoginURL}}` is the same on both pages.
+`{{.CommandMessage}}` is always empty on the signup page.
+The syntax is that of Go's templates, so a file can also show a part only when a value is set:
+
+```html
+<p>Thanks, <strong>{{.DisplayName}}</strong>. We sent a link to {{.Email}}.</p>
+{{if .LoginURL}}<p>Once your password is set, <a href="{{.LoginURL}}">sign in here</a>.</p>{{end}}
+```
+
+A value is escaped wherever a placeholder puts it, so a person's input cannot add markup to your file.
+A value that cannot be shown, such as a path to a file that is missing or a placeholder with a misspelled name, is an error when the service starts, in `check`, and on a reload, which then keeps the running config.
+
+With `password.method: command`, the confirmation page shows the password program's line as its message.
+If you set `message`, the page shows `message` and not the line, so put `{{.CommandMessage}}` in `message` where the line belongs; a `message` without it never shows the line, even when the line is the person's password.
+If the password step fails and `password.on_failure` is `keep`, the page says the account was created but setting up its password failed, and `message` is not shown.
+The messages under fields and above the form, such as "That username is taken", are fixed.
+
 ### Pending signups and cleanup
 
 Cleanup deletes signups that nobody approved.
@@ -289,6 +357,7 @@ What a failure does depends on where the program runs:
 | `hooks.cleanup.post` | The failure is logged; the user is already deleted. |
 
 The first line the pre hook or the password program writes to standard output is a message for the person signing up: the page shows it in place of its own text, when the pre hook refuses a signup and whenever the password program runs.
+A `page.signup_confirmation.message` in the config replaces the password program's line, and shows it only where it has `{{.CommandMessage}}` (see "The pages' text").
 It is shown as plain text, without control characters, and cut to 200 characters.
 A program that prints nothing leaves the page's own text, such as "Your account could not be created."
 What the post hook and the cleanup hooks print is ignored.
@@ -308,7 +377,6 @@ Durations are Go durations, such as `30m` or `168h`; Go has no unit for days.
 | `tls.serve` | `both` with a certificate, else `http` | `both`: plain HTTP and HTTPS. `https`: HTTPS only, with a plain request redirected to it. `http`: plain HTTP only, even with a certificate. |
 | `tls.listen` | `listen` | An address of its own for HTTPS, leaving `listen` to plain HTTP. A change takes effect on restart. |
 | `trusted_proxies` | none | Addresses or CIDR prefixes of reverse proxies whose `X-Forwarded-For` the service believes. |
-| `title` | `Sign up` | The heading of the form and the page title. |
 | `lldap.url` | required | LLDAP's web address, which serves its GraphQL API. |
 | `lldap.username` | required | An LLDAP user in `lldap_admin`. |
 | `lldap.password_file` | required | A file holding that user's password, so the password is not in the config. Read at start and on each reload. |
@@ -334,6 +402,29 @@ Every key here must be one the chosen method uses, so a setting that would do no
 | `limits.window` | `1h` | The sliding window the limits count over. |
 | `limits.per_address` | `3` | Attempts allowed from one client address in the window. |
 | `limits.total` | `20` | Attempts allowed from all addresses together in the window. |
+
+### Page text
+
+Each key sets the text at one place on a page: the keys under `page.signup` on the signup page, and those under `page.signup_confirmation` on the confirmation page; "The pages' text" shows where each place is.
+Every key but `browser_title` has a second form ending in `_file`, such as `page.signup.header_file`, whose value is the path of a file of HTML to use in place of text.
+A relative path is relative to the config file's folder, the files are read at start and on each reload, and setting both forms for one place is an error.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `page.signup.browser_title` | `title`, or `Sign up` when the heading is a file | The title in the browser's tab. Text only. |
+| `page.signup.title` | `Sign up` | The heading. |
+| `page.signup.header` | none | A block above the heading, such as a logo or the site's name. |
+| `page.signup.intro` | none | A block between the heading and the first field. |
+| `page.signup.button` | `Sign up` | The label of the button that sends the form. |
+| `page.signup.button_busy` | `Creating your account...` | The button's label while a signup is being sent. |
+| `page.signup.repeat_password` | `Repeat password` | The label of the box that asks for the password again. Not allowed without `password.method: form`. |
+| `page.signup.signin` | "Already have an account? Sign in.", with a link | The line below the form that points to `login_url`. As text it has no link; for one, use `signin_file`. Not allowed without `login_url`. |
+| `page.signup.footer` | none | A block below everything, such as terms or a contact. |
+| `page.signup_confirmation.browser_title` | `title`, or `Account created` when the heading is a file | The title in the browser's tab. Text only. |
+| `page.signup_confirmation.title` | `Account created` | The heading. |
+| `page.signup_confirmation.header` | none | A block above the heading. |
+| `page.signup_confirmation.message` | a message for the password method | The page's message to the new user. |
+| `page.signup_confirmation.footer` | none | A block below everything. |
 
 ### Signup
 

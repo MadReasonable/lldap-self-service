@@ -29,7 +29,7 @@ type Config struct {
 	Listen         string         `yaml:"listen"`
 	TLS            TLSConfig      `yaml:"tls"`
 	TrustedProxies []string       `yaml:"trusted_proxies"`
-	Title          string         `yaml:"title"`
+	Page           PageConfig     `yaml:"page"`
 	LLDAP          LLDAPConfig    `yaml:"lldap"`
 	Password       PasswordConfig `yaml:"password"`
 	Authelia       AutheliaConfig `yaml:"authelia"`
@@ -239,7 +239,6 @@ type PendingConfig struct {
 // Defaults for keys the file leaves out.
 const (
 	defaultListen     = "127.0.0.1:8080"
-	defaultTitle      = "Sign up"
 	defaultWindow     = time.Hour
 	defaultPerAddress = 3
 	defaultTotal      = 20
@@ -258,7 +257,12 @@ func Load(path string) (*Config, error) {
 	}
 	// The certificate's paths are relative to the config file, wherever the
 	// service is started from, as a deployment keeps them side by side.
-	for _, p := range []*string{&c.TLS.Cert, &c.TLS.Key} {
+	// A page's text files are relative to it for the same reason.
+	files := []*string{&c.TLS.Cert, &c.TLS.Key}
+	for _, piece := range c.Page.pieces() {
+		files = append(files, piece.file)
+	}
+	for _, p := range files {
 		if *p != "" && !filepath.IsAbs(*p) {
 			*p = filepath.Join(filepath.Dir(path), *p)
 		}
@@ -296,6 +300,7 @@ func (c *Config) Complete() error {
 	for _, complete := range []func() error{
 		c.completeConnections,
 		c.completePassword,
+		c.completePage,
 		c.completeHooks,
 		c.completeLimits,
 		c.completeSignup,
@@ -313,9 +318,6 @@ func (c *Config) Complete() error {
 func (c *Config) completeConnections() error {
 	if c.Listen == "" {
 		c.Listen = defaultListen
-	}
-	if c.Title == "" {
-		c.Title = defaultTitle
 	}
 	if err := checkURL("lldap.url", c.LLDAP.URL); err != nil {
 		return err

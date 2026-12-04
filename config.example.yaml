@@ -54,8 +54,38 @@
 # every request through a proxy counts as the proxy's address.
 #trusted_proxies: [127.0.0.1]
 
-# The form's heading and page title.
-#title: Sign up
+# The text of the two pages: the signup page, with the form, under
+# page.signup, and the confirmation page, shown after a completed signup,
+# under page.signup_confirmation. Each key sets the text at one place on
+# its page, top to bottom in the order listed here.
+# A key's value is plain text. To put HTML at a place, set the key with
+# _file added to its name instead, to the path of a file that contains the
+# HTML, such as header_file: header.html; a relative path is relative to
+# this file's folder. browser_title, the title in the browser's tab, is
+# text only. Text and files can hold the placeholders {{.Username}},
+# {{.Email}}, {{.DisplayName}}, {{.LoginURL}} and {{.CommandMessage}}, the
+# line the password program wrote. Left out, header, intro and footer are
+# empty, and the others are the text shown here; signin and message have
+# built-in text that depends on the config.
+#page:
+#  signup:
+#    browser_title: Sign up
+#    title: Sign up
+#    header_file: header.html
+#    intro: One account signs you in to everything here.
+#    button: Sign up
+#    button_busy: Creating your account...
+#    # With password.method form only.
+#    repeat_password: Repeat password
+#    # With login_url only. As text it has no link.
+#    signin_file: signin.html
+#    footer: Trouble signing up? Ask whoever invited you.
+#  signup_confirmation:
+#    browser_title: Account created
+#    title: Account created
+#    header_file: header.html
+#    message_file: welcome.html
+#    footer: Trouble signing in? Ask whoever invited you.
 
 lldap:
   # LLDAP's web address, which serves the GraphQL API the service uses; not

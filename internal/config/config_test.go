@@ -13,7 +13,7 @@ import (
 
 func TestDefaults(t *testing.T) {
 	cfg := testkit.Config(t, "")
-	if cfg.Listen != "127.0.0.1:8080" || cfg.Title != "Sign up" {
+	if cfg.Listen != "127.0.0.1:8080" || cfg.Page.Signup.Title != "Sign up" {
 		t.Errorf("defaults not applied: %+v", cfg)
 	}
 	if cfg.Signup.TimeAttribute != "" {

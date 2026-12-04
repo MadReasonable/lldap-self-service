@@ -24,7 +24,7 @@ func formSignup(t *testing.T) (*Signup, *testkit.Directory, *testkit.Step) {
 		t.Fatal(err)
 	}
 	dir, step := testkit.NewDirectory(), &testkit.Step{}
-	return New(cfg, dir, step, testkit.DiscardLog()), dir, step
+	return mustNew(t, cfg, dir, step), dir, step
 }
 
 func withPassword(password, repeat string) map[string]string {

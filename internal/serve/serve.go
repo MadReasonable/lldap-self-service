@@ -70,7 +70,9 @@ func Build(path string, log *slog.Logger) (*Instance, error) {
 		}
 		in.cert = &cert
 	}
-	in.signup = signup.New(cfg, dir, step, log)
+	if in.signup, err = signup.New(cfg, dir, step, log); err != nil {
+		return nil, err
+	}
 	in.form = in.signup.Handler()
 	return in, nil
 }

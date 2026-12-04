@@ -28,8 +28,50 @@ var showConfigs = map[string]string{
 		"signup:\n  form:\n    - field: user_id\n    - field: password\n      hint: Make it long\n    - field: mail\n",
 	"https apart": testkit.BaseConfig + "listen: 0.0.0.0:8080\ntls:\n  cert: /etc/lldap-self-service/tls/fullchain.pem\n" +
 		"  key: /etc/lldap-self-service/tls/privkey.pem\n  serve: https\n  listen: 0.0.0.0:8443\n",
+	// Every piece of page text as text, then as a file.
+	"page text": testkit.LLDAPConfig + `  ldap_url: ldap://127.0.0.1:3890
+password:
+  method: form
+login_url: https://home.example.com
+page:
+  signup:
+    browser_title: Join
+    title: Join us
+    header: Example
+    intro: Welcome.
+    button: Join
+    button_busy: Joining...
+    repeat_password: Again
+    signin: Sign in instead
+    footer: Ask for help
+  signup_confirmation:
+    browser_title: Joined
+    title: Welcome, {{.Username}}
+    header: Example
+    message: You are in.
+    footer: Ask for help
+`,
+	"page files": testkit.LLDAPConfig + `  ldap_url: ldap://127.0.0.1:3890
+password:
+  method: form
+login_url: https://home.example.com
+page:
+  signup:
+    title_file: /etc/lldap-self-service/title.html
+    header_file: /etc/lldap-self-service/header.html
+    intro_file: /etc/lldap-self-service/intro.html
+    button_file: /etc/lldap-self-service/button.html
+    button_busy_file: /etc/lldap-self-service/busy.html
+    repeat_password_file: /etc/lldap-self-service/repeat.html
+    signin_file: /etc/lldap-self-service/signin.html
+    footer_file: /etc/lldap-self-service/footer.html
+  signup_confirmation:
+    title_file: /etc/lldap-self-service/done-title.html
+    header_file: /etc/lldap-self-service/header.html
+    message_file: /etc/lldap-self-service/done.html
+    footer_file: /etc/lldap-self-service/footer.html
+`,
 	"everything": testkit.BaseConfig + `listen: 0.0.0.0:9000
-title: Join us
 trusted_proxies: [10.0.0.1, 192.0.2.0/24]
 limits:
   window: 90m

@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/MadReasonable/lldap-self-service/internal/authelia"
+	"github.com/MadReasonable/lldap-self-service/internal/config"
 	"github.com/MadReasonable/lldap-self-service/internal/directory"
+	"github.com/MadReasonable/lldap-self-service/internal/password"
 	"github.com/MadReasonable/lldap-self-service/internal/testkit"
 )
 
@@ -21,9 +23,19 @@ func newTestSignup(t *testing.T, extra string) (*Signup, *testkit.Directory, *te
 	dir := testkit.NewDirectory()
 	dir.GroupNames["pending"] = 7
 	reset := &testkit.Step{}
-	s := New(testkit.Config(t, extra), dir, reset, testkit.DiscardLog())
+	s := mustNew(t, testkit.Config(t, extra), dir, reset)
 	s.now = func() time.Time { return time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC) }
 	return s, dir, reset
+}
+
+// mustNew is New for a config whose page text is known to be good.
+func mustNew(t *testing.T, cfg *config.Config, dir Directory, step password.Step) *Signup {
+	t.Helper()
+	s, err := New(cfg, dir, step, testkit.DiscardLog())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
 func TestSignupCreates(t *testing.T) {
@@ -243,7 +255,7 @@ func TestDisplayNamePlaceholderAfterError(t *testing.T) {
 }
 
 func TestFormPage(t *testing.T) {
-	s, _, _ := newTestSignup(t, "title: Join us\n")
+	s, _, _ := newTestSignup(t, "page:\n  signup:\n    title: Join us\n")
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := w.Body.String()

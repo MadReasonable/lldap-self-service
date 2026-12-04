@@ -83,22 +83,30 @@ type Signup struct {
 	cfg     *config.Config
 	dir     Directory
 	step    password.Step
+	texts   *texts
 	limiter *Limiter
 	proxies []netip.Prefix
 	log     *slog.Logger
 	now     func() time.Time
 }
 
-func New(cfg *config.Config, dir Directory, step password.Step, log *slog.Logger) *Signup {
+// New reads the files the config's page text names, and fails if a piece
+// of that text cannot be shown; it contacts nothing.
+func New(cfg *config.Config, dir Directory, step password.Step, log *slog.Logger) (*Signup, error) {
+	texts, err := loadTexts(cfg)
+	if err != nil {
+		return nil, err
+	}
 	return &Signup{
 		cfg:     cfg,
 		dir:     dir,
 		step:    step,
+		texts:   texts,
 		limiter: NewLimiter(time.Duration(cfg.Limits.Window), cfg.Limits.PerAddress, cfg.Limits.Total),
 		proxies: cfg.Proxies(),
 		log:     log,
 		now:     time.Now,
-	}
+	}, nil
 }
 
 // Continue takes over previous's limiter, and the attempts it has counted,
@@ -145,7 +153,9 @@ func (sub submission) id() string       { return strings.ToLower(sub.username())
 func (sub submission) email() string    { return sub.values[config.FieldMail] }
 
 type pageData struct {
-	Title     string
+	// Text is the page's pieces of text: the form's, or with Done the
+	// confirmation's.
+	Text      shownText
 	LoginURL  string // "" shows no sign-in link
 	Method    string // password.method, which decides what the done page says
 	Fields    []fieldView
@@ -173,7 +183,21 @@ type fieldView struct {
 }
 
 func (s *Signup) render(w http.ResponseWriter, status int, sub submission, d pageData) {
-	d.Title = s.cfg.Title
+	text := s.texts.signup
+	if d.Done {
+		text = s.texts.confirmation
+	}
+	values := Values{Username: sub.id(), Email: sub.email(), DisplayName: sub.values[config.FieldDisplayName], LoginURL: s.cfg.LoginURL}
+	if values.DisplayName == "" {
+		values.DisplayName = sub.username()
+	}
+	if d.Done {
+		values.CommandMessage = d.Message
+	}
+	var err error
+	if d.Text, err = text.show(values); err != nil {
+		s.log.Error("rendering the page's text", "err", err)
+	}
 	d.LoginURL = s.cfg.LoginURL
 	d.Method = s.cfg.Password.Method
 	d.ID = sub.id()

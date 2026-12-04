@@ -55,7 +55,7 @@ func (c *Config) shown() *yaml.Node {
 	if len(c.TrustedProxies) > 0 {
 		c.put(root, "trusted_proxies", list(c.TrustedProxies), "")
 	}
-	c.put(root, "title", text(c.Title), c.from(isDefault, "title"))
+	c.put(root, "page", c.shownPage(), "")
 
 	lldap := mapping()
 	c.put(lldap, "url", text(c.LLDAP.URL), "")
@@ -99,6 +99,38 @@ func (c *Config) shown() *yaml.Node {
 		c.put(root, "hooks", hooks, "")
 	}
 	return root
+}
+
+// shownPage prints each page's browser_title, then each of its pieces
+// that has text or a file; a piece left to the page has neither.
+func (c *Config) shownPage() *yaml.Node {
+	pages := map[string]*yaml.Node{}
+	page := mapping()
+	for _, p := range []struct{ key, browserTitle, title string }{
+		{PageSignup, c.Page.Signup.BrowserTitle, c.Page.Signup.Title},
+		{PageConfirmation, c.Page.Confirmation.BrowserTitle, c.Page.Confirmation.Title},
+	} {
+		name := strings.TrimPrefix(p.key, "page.")
+		comment := isDefault
+		if p.browserTitle == p.title {
+			comment = "from " + p.key + "." + PieceTitle
+		}
+		pages[p.key] = mapping()
+		c.put(pages[p.key], "browser_title", text(p.browserTitle), c.from(comment, "page", name, "browser_title"))
+		c.put(page, name, pages[p.key], "")
+	}
+	for _, ref := range c.Page.pieces() {
+		at := strings.LastIndex(ref.key, ".")
+		pageKey, name := ref.key[:at], ref.key[at+1:]
+		path := []any{"page", strings.TrimPrefix(pageKey, "page."), name}
+		switch {
+		case *ref.file != "":
+			c.put(pages[pageKey], name+"_file", text(*ref.file), "")
+		case *ref.text != "":
+			c.put(pages[pageKey], name, text(*ref.text), c.from(isDefault, path...))
+		}
+	}
+	return page
 }
 
 func (c *Config) shownSignup() *yaml.Node {

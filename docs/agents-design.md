@@ -227,6 +227,47 @@ The username field is marked `autocomplete="off"`, not `username`.
 On a signup form, a browser fills a `username` field with the identity it has saved for the person, often an email address, which never passes the username rule (seen with Chrome, 2026-12-01).
 Some browsers ignore `off`; the field's hint and its error message then say what a username may contain.
 
+### The pages' text
+
+An installer wants the pages to match their own site: its name at the top, a word of welcome, their own wording on the button.
+Each page therefore has a fixed set of places where the config can replace the text: its title, a header above the title, the label of its button, and so on.
+This document and the code call the text at one such place a piece.
+Each piece has a key under its page's key, `page.signup` or `page.signup_confirmation`: the key's value is plain text, and the same key with `_file` added is the path of a file of HTML to use instead.
+The pages are named for what they do, so a later self-edit page takes `page.edit` and `page.edit_confirmation` in the same shape; those keys wait for that page, since the config refuses a key nothing uses.
+
+One rule covers every piece: the config holds words, and files hold markup.
+Text is escaped, so it cannot break the page, and HTML is never written inside YAML, where quoting it is error-prone.
+`browser_title` is the exception with a reason: a browser's tab shows only text, so it has no file, and it follows `title` unless the heading is a file.
+Decided against, HTML in a config string: it would give markup two homes.
+
+Text and files are both Go templates over `signup.Values`: the username, the email address, the display name, `login_url`, and `CommandMessage`, the line the password program wrote for the person (see "Messages for the person").
+Text goes through `text/template` and its entire result is then escaped; a file goes through `html/template`, which escapes each value for the place the file puts it, so the file's own HTML is trusted and a person's input is not.
+`Values` is the only interface between an installer's files and the service, which is why it is five fields and not the page's own data: a field there can never be renamed.
+
+A placeholder that names no value fails when the template runs, not when it is parsed, so `signup.New` runs every piece twice as it loads it, with a sample person and with no values, the two ways a page is shown.
+A piece that fails either is an error from `serve.Build`, so it stops a start, fails `check`, and makes a reload keep the running config (see "Reloading the config"); the error names the piece's key, and for a file its path and line.
+A branch neither run takes can still fail in front of a person; the page then leaves that piece out and logs the error.
+This is a wrong config, not an unready backend (see "Starting despite unready backends"): the files are the installer's, beside the config, like the certificate.
+
+The line the password program writes is a value, `CommandMessage`, and not text that outranks the installer's.
+With no `page.signup_confirmation.message` the confirmation page shows the line as its message, as it did before pieces existed; with one, the page shows the installer's message, and the line only where that message has `{{.CommandMessage}}`.
+A message without the placeholder never shows the line, even one that holds the person's password, and nothing reports it: the installer wrote both the program and the message (Lloyd, 2026-12-04).
+Decided against, refusing such a config at start, which would make an installer whose program writes nothing add a placeholder that is always empty; and showing the line in place of a message that lacks the placeholder, which was the first build's rule and gave the installer no say over where the line goes.
+`CommandMessage` is filled only on the confirmation page; the line a pre hook writes when it refuses a signup is an error above the form, not a value.
+
+Three kinds of text are not pieces.
+A field's label and hint are already settings of the field, in `signup.form`.
+The message for an account kept after a failed password step is about one signup, so it is shown in place of `page.signup_confirmation.message`; an installer's message that hid a failure would leave the person waiting for an email that is not coming.
+The messages for a wrong field or a refused signup are fixed, in Go: the only reason to change them is translation, which is not a goal yet, and they would be seventeen more keys.
+
+The confirmation page's heading defaults to "Account created" for every password method.
+Decided against, a default per method, such as "Check your email" for the two that send a link: an account kept after its password step failed would then need a third heading, and the message under the heading already says what to do.
+
+`page.signup.signin` as text has no link, because text is only ever text; a link needs `signin_file`, where `{{.LoginURL}}` goes in an `href`.
+Decided against, making the text itself the link: it would be the one piece where text and a file differ in more than escaping.
+
+Decided against for now, a template that replaces the entire page: with every piece able to be a file, it would add only the ability to rearrange the page, and it would stop an installer's page from following the built-in one when a release adds to it.
+
 ### Limits and cross-site posts
 
 The service counts attempts in a sliding window, per client address and in total.
@@ -443,7 +484,7 @@ An interface lives with the code that uses it, as Go prefers: `signup.Directory`
 The config describes a program as `config.CommandConfig`, the YAML's shape, and hands the runner a `command.Command`, so `command` knows nothing of the config file.
 The clients are tested against `httptest` servers that answer as LLDAP 0.6.3 and Authelia 4.39.28 do, from source, and programs are tested as shell scripts the tests write.
 
-The page is one embedded template with no external files, and one inline script that the Content-Security-Policy allows by its hash, with nothing else allowed, so the form works with any proxy and needs no static files.
+The page is one embedded template, and one inline script that the Content-Security-Policy allows by its hash, with nothing else allowed, so the form works with any proxy and needs no static files; the only files it takes are those the config names for its text (see "The pages' text").
 The script also disables the Sign up button once the form is sent, and shows a spinner and "Creating your account..." in its place, so a slow signup is not sent twice; CSS has no state for a form that has been sent, so this needs the script, and without it the form works as before (browser check in headless Chrome, 2026-12-02).
 It marks the button busy on the form's submit event, which the browser fires only after its own checks of the fields pass, and makes it ready again on pageshow, for a page the browser restores from its cache with Back; the restore from cache was not tried.
 
@@ -500,5 +541,6 @@ Verified by the live tests, against LLDAP 0.6.3 in Docker and in a real deployme
   The page has to know who is signed in, which Authelia can tell it through forward-auth or OpenID Connect; how is not decided.
   Changing the email address is not part of it, since the new address would need verifying, which the service cannot do without mail of its own (see "Revealing that an email address has an account"); changing the password is Authelia's settings page.
 - To do: invites, links an admin gives out that let a person sign up, in place of verifying the address; how they are made and stored, and what each grants, is not decided.
-- Not decided: whether the form should be translatable or replaceable; for now its labels and hints come from the config, and its other text is English and fixed apart from the title.
+- Not decided: whether the form should be translatable; its labels, hints and the pieces of "The pages' text" come from the config, and the messages for a wrong field or a refused signup are English and fixed.
+- To do: letting the pages load images, fonts and stylesheets, from a directory the service serves and from addresses the config lists, and a stylesheet of the installer's own; until then the Content-Security-Policy stops an `<img>` in a text file from loading.
 - Not decided: whether attributes that `setup-lldap` creates for custom fields should be visible to their users in LLDAP; `setup-lldap` creates every attribute hidden and not editable by users, which suits attributes only admins set.

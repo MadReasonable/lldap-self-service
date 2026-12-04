@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}}</title>
+<title>{{.Text.BrowserTitle}}</title>
 <style>
   :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
   body { max-width: 26rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
@@ -42,9 +42,12 @@
 </style>
 </head>
 <body>
-<h1>{{.Title}}</h1>
+{{with .Text.Header}}<header>{{.}}</header>{{end}}
+<h1>{{.Text.Title}}</h1>
 {{if .Done}}
-{{if .Message}}
+{{if and .Text.Message (not .Kept)}}
+<div class="confirmation">{{.Text.Message}}</div>
+{{else if .Message}}
 <p>{{.Message}}</p>
 {{else if .Kept}}
 <p>Your account <strong>{{.ID}}</strong> was created, but setting up its password failed. Ask whoever runs this site for help.</p>
@@ -59,6 +62,7 @@
 <p>Your account <strong>{{.ID}}</strong> was created.</p>
 {{end}}
 {{else}}
+{{with .Text.Intro}}<div class="intro">{{.}}</div>{{end}}
 {{with .Message}}<p class="message">{{.}}</p>{{end}}
 <form id="signup" method="post" action=""{{if .Multipart}} enctype="multipart/form-data"{{end}}>
 {{range .Fields}}
@@ -67,16 +71,16 @@
   <input id="{{.Name}}" name="{{.Name}}" type="file" accept="image/jpeg,image/png"{{if .Required}} required{{end}}>
   {{- else if eq .Builtin "password" -}}
   <input id="{{.Name}}" name="{{.Name}}" type="password" minlength="{{$.MinPasswordLength}}" autocomplete="{{.Autocomplete}}" required>
-  <label for="password_repeat">Repeat password</label>
+  <label for="password_repeat">{{$.Text.RepeatPassword}}</label>
   <input id="password_repeat" name="password_repeat" type="password" minlength="{{$.MinPasswordLength}}" autocomplete="{{.Autocomplete}}" required>
   {{- else -}}
   <input id="{{.Name}}" name="{{.Name}}"{{if eq .Builtin "mail"}} type="email"{{end}} value="{{.Value}}"{{if eq .Builtin "display_name"}} placeholder="{{.Placeholder}}"{{end}} autocomplete="{{.Autocomplete}}"{{if eq .Builtin "user_id"}} autocapitalize="none" spellcheck="false"{{end}}{{if .Required}} required{{end}}>
   {{- end}}
   {{with .Error}}<p class="error">{{.}}</p>{{end}}
 {{end}}
-  <button type="submit" id="signup-button" class="primary"><span class="spinner" aria-hidden="true"></span><span class="label">Sign up</span><span class="busy-label">Creating your account...</span></button>
+  <button type="submit" id="signup-button" class="primary"><span class="spinner" aria-hidden="true"></span><span class="label">{{.Text.Button}}</span><span class="busy-label">{{.Text.ButtonBusy}}</span></button>
 </form>
-{{with .LoginURL}}<p>Already have an account? <a href="{{.}}">Sign in</a>.</p>{{end}}
+{{if .Text.SignIn}}<div class="signin">{{.Text.SignIn}}</div>{{else}}{{with .LoginURL}}<p>Already have an account? <a href="{{.}}">Sign in</a>.</p>{{end}}{{end}}
 {{if .EmailInUse}}
 <dialog open aria-labelledby="in-use-title">
   <h2 id="in-use-title">You may already have an account</h2>
@@ -89,6 +93,7 @@
 </dialog>
 {{end}}
 {{end}}
+{{with .Text.Footer}}<footer>{{.}}</footer>{{end}}
 <script>{{.Script}}</script>
 </body>
 </html>

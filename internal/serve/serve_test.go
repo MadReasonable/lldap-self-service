@@ -189,18 +189,62 @@ func fingerprint(t *testing.T, addr string) [32]byte {
 	return sha256.Sum256(c.ConnectionState().PeerCertificates[0].Raw)
 }
 
+// A reload whose page text cannot be used keeps the running config: a
+// piece given as both text and a file, a file that is missing, and a
+// placeholder that names no value. Fixing the config then reloads.
+func TestReloadKeepsTheConfigWhenPageTextIsWrong(t *testing.T) {
+	s := newSite(t)
+	addr := freeAddr(t)
+	header := filepath.Join(s.dir, "header.html")
+	if err := os.WriteFile(header, []byte("<b>Example</b>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	page := func(lines string) string { return "listen: " + addr + "\npage:\n  signup:\n" + lines }
+	body := func() string {
+		t.Helper()
+		resp, err := noRedirect.Get("http://" + addr + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		data, _ := io.ReadAll(resp.Body)
+		return string(data)
+	}
+
+	s.write(page("    title: Running\n    header: Plain header\n"))
+	svc := s.start()
+	for name, lines := range map[string]string{
+		"text and a file":        "    title: Changed\n    header: Plain header\n    header_file: header.html\n",
+		"a missing file":         "    title: Changed\n    header_file: missing.html\n",
+		"a misspelt placeholder": "    title: Changed\n    header: \"{{.Usernme}}\"\n",
+	} {
+		s.write(page(lines))
+		svc.Reload(context.Background())
+		if got := body(); !strings.Contains(got, "<h1>Running</h1>") || !strings.Contains(got, "<header><p>Plain header</p></header>") {
+			t.Errorf("after a reload with %s, the running page changed:\n%s", name, got)
+		}
+	}
+
+	// With the text line gone, the file is the header.
+	s.write(page("    title: Changed\n    header_file: header.html\n"))
+	svc.Reload(context.Background())
+	if got := body(); !strings.Contains(got, "<h1>Changed</h1>") || !strings.Contains(got, "<header><b>Example</b></header>") {
+		t.Errorf("after a reload with the file alone, the page is:\n%s", got)
+	}
+}
+
 // A reload applies a changed config, a renewed certificate included, to
 // the next request; a config that fails to load leaves the running one in
 // place.
 func TestReload(t *testing.T) {
 	s := newSite(t)
 	addr := freeAddr(t)
-	s.write("listen: " + addr + "\ntitle: Before\n" + s.tls("both", ""))
+	s.write("listen: " + addr + "\npage:\n  signup:\n    title: Before\n" + s.tls("both", ""))
 	svc := s.start()
 	before := fingerprint(t, addr)
 
 	s.cert, s.key = testkit.Certificate(t)
-	s.write("listen: " + addr + "\ntitle: After\n" + s.tls("both", ""))
+	s.write("listen: " + addr + "\npage:\n  signup:\n    title: After\n" + s.tls("both", ""))
 	svc.Reload(context.Background())
 	if _, _, title := get(t, "http://"+addr+"/"); title != "After" {
 		t.Errorf("after a reload, title '%s', want 'After'", title)
@@ -209,7 +253,7 @@ func TestReload(t *testing.T) {
 		t.Error("after a reload, the old certificate is still served")
 	}
 
-	s.write("listen: " + addr + "\ntitle: Broken\nunknown_key: x\n")
+	s.write("listen: " + addr + "\npage:\n  signup:\n    title: Broken\nunknown_key: x\n")
 	svc.Reload(context.Background())
 	if _, _, title := get(t, "http://"+addr+"/"); title != "After" {
 		t.Errorf("after a failed reload, title '%s', want the running config's 'After'", title)
