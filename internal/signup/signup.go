@@ -123,10 +123,14 @@ type Signup struct {
 }
 
 // New reads the files the config's page text names, and fails if a piece
-// of that text cannot be shown; it contacts nothing.
+// of that text cannot be shown, or if the assets directory the config
+// names is missing; it contacts nothing.
 func New(cfg *config.Config, dir Directory, step password.Step, log *slog.Logger) (*Signup, error) {
 	texts, err := loadTexts(cfg)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkAssets(cfg); err != nil {
 		return nil, err
 	}
 	return &Signup{
@@ -154,11 +158,15 @@ func (s *Signup) Continue(previous *Signup) {
 // Handler serves the form at / and refuses cross-origin form posts, so
 // another site cannot make a visitor's browser sign someone up. It also
 // answers /health, for the health command, without contacting LLDAP: it
-// says the service is up, not that signups work.
+// says the service is up, not that signups work. With an assets directory
+// in the config, it serves that directory's files under page.assets.url_path.
 func (s *Signup) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.form)
 	mux.HandleFunc("POST /{$}", s.submit)
+	if assets := s.cfg.Page.Assets; assets.Directory != "" {
+		mux.HandleFunc("GET "+assets.URLPath+"/", s.asset)
+	}
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"status":"ok"}` + "\n"))

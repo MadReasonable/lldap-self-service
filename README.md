@@ -295,7 +295,7 @@ The service enforces the lists by sending them to the browser in the page's `Con
 
 Five things follow from how browsers apply the lists:
 
-- The service itself serves only the two pages, so `self` reaches a file only when a proxy in front serves it under the same name as the pages.
+- `self` covers the files the service serves itself from `page.assets.directory` (see "Files beside the pages"), and any file a proxy in front serves under the same name as the pages.
 - A font or image that a linked stylesheet loads is checked against the font or image list, not the stylesheet list. A stylesheet from one address that loads fonts from a second needs each address in its own list.
 - A page served over HTTPS does not load a font or stylesheet from an `http://` origin, whatever the list holds; the browser refuses the mix.
 - A `<style>` element in a file works whatever the stylesheet list holds; the list is for `<link rel="stylesheet">`.
@@ -303,6 +303,36 @@ Five things follow from how browsers apply the lists:
 
 A source you list is one you trust.
 A stylesheet from it can change how the form looks, and whoever runs it sees the address of each person who opens the page.
+
+### Files beside the pages
+
+The service can serve a directory of your files, such as a logo, a font or a stylesheet, so the HTML in your page text can use them with no other server:
+
+```yaml
+page:
+  assets:
+    directory: assets
+    url_path: /assets
+```
+
+`directory` is the directory that holds the files; a relative path is relative to the config file's folder.
+`url_path` is where they are served, `/assets` unless you give another: with the config above, `assets/logo.png` beside the config is at `/assets/logo.png`.
+A file of HTML points to it without the leading slash, so the address still works behind a proxy that serves the pages under a path of its own:
+
+```html
+<img src="assets/logo.png" alt="Example">
+<link rel="stylesheet" href="assets/site.css">
+```
+
+The files come from the pages' own address, which the source `self` allows, so the default lists in `page.sources` need no change.
+
+What the service does with the directory:
+
+- Everything in it is public. Anyone who can open the signup page can fetch any file in it by name.
+- A file is read each time it is asked for, so a changed or added file needs no reload. This differs from the files of page text, such as a `header_file`: those are read at start and on each reload, so a change to the HTML that points to an asset needs a reload even though the asset does not.
+- A file whose name starts with a dot, or that is in a directory whose name does, is not served, and neither is a link that leads out of the directory. Directories are not listed.
+- A stylesheet, an image or a font is sent as what its name's ending says: `.css`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.ico`, `.woff2`, `.woff`, `.ttf` or `.otf`. A file with any other ending is sent as a download, so an HTML or script file put there does not run.
+- A directory that does not exist is an error when the service starts, in `check`, and on a reload, which then keeps the running config.
 
 ### Pending signups and cleanup
 
@@ -460,6 +490,15 @@ A relative path is relative to the config file's folder, the files are read at s
 | `page.signup_confirmation.header` | none | A block above the heading. |
 | `page.signup_confirmation.message` | a message for the password method | The page's message to the new user. |
 | `page.signup_confirmation.footer` | none | A block below everything. |
+
+### Page assets
+
+A directory of files the service serves beside the pages; see "Files beside the pages".
+
+| Key | Default | Meaning |
+|---|---|---|
+| `page.assets.directory` | none | The directory of files to serve. Relative to the config file's folder. Without it the service serves no files. |
+| `page.assets.url_path` | `/assets` | The path the files are served under. `public`, `public/` and `/public/` all mean `/public`. It cannot be `/health`. Not allowed without `directory`. |
 
 ### Page sources
 

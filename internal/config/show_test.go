@@ -34,6 +34,9 @@ password:
   method: form
 login_url: https://home.example.com
 page:
+  assets:
+    directory: /etc/lldap-self-service/assets
+    url_path: /public
   sources:
     images: [self, data, 'https://cdn.example.com']
     fonts: []
@@ -60,6 +63,8 @@ password:
   method: form
 login_url: https://home.example.com
 page:
+  assets:
+    directory: /etc/lldap-self-service/assets
   signup:
     title_file: /etc/lldap-self-service/title.html
     header_file: /etc/lldap-self-service/header.html
@@ -166,8 +171,9 @@ func TestShowSaysWhereValuesCameFrom(t *testing.T) {
 			"after: 0 # cleanup is off",
 			"images: [self] # default",
 			"stylesheets: [self] # default",
-		}, []string{"\n  url: https://login.example.com #", "hooks:"}},
-		{"page text", []string{"images: [self, data, 'https://cdn.example.com']\n", "fonts: []\n", "stylesheets: ['https://cdn.example.com']\n"}, nil},
+		}, []string{"\n  url: https://login.example.com #", "hooks:", "assets:"}},
+		{"page files", []string{"directory: /etc/lldap-self-service/assets\n", "url_path: /assets # default"}, nil},
+		{"page text", []string{"url_path: /public\n", "images: [self, data, 'https://cdn.example.com']\n", "fonts: []\n", "stylesheets: ['https://cdn.example.com']\n"}, nil},
 		{"only login_url", []string{
 			"url: https://auth.example.com # from login_url, without its query",
 			"cleanup: # ignored: cleanup is off",

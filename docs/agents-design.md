@@ -282,7 +282,7 @@ It is there so that markup which reached the page against the service's intent, 
 
 The policy was in the first commit with nothing listed for images, fonts or linked stylesheets, which `default-src 'none'` then refused; that was not a decision of Lloyd's, and the lists are what he decided once pieces could be files of HTML (2026-12-04).
 Each list defaults to `[self]`, the page's own origin, and an empty list allows none, so an installer can close what the default opens.
-The service serves nothing but the pages, so `self` reaches a file only behind a proxy that serves one under the same name; no guard stops an installer from listing it without one (Lloyd).
+`self` reaches the files the service serves from `page.assets.directory` (see "Files beside the pages"), and any file a proxy serves under the same name; without either it reaches nothing, and no guard stops an installer from listing it anyway (Lloyd).
 
 A source is `self`, an origin, or `data`.
 An origin is a scheme, host and optional port, `http://` or `https://`, checked by one pattern in `config/sources.go`; a path, a wildcard, and anything with a space, quote or semicolon are refused when the config is read, because the sources are written into a header and a looser pattern could add a directive to it.
@@ -294,6 +294,30 @@ A listed source is trusted: its stylesheet can restyle the form, and it sees the
 The service sends no `Referrer-Policy`, so such a source also sees the page's URL; adding one was raised and not asked for (2026-12-04).
 The config words are `self` and `data`, not the header's `'self'` and `data:`, so a list reads as YAML with no quoting.
 Decided against, a list for scripts: an installer's script could read the password as it is typed, and nothing an installer has asked for needs one.
+
+### Files beside the pages
+
+`page.assets.directory` names a directory whose files the service serves under `page.assets.url_path`, `/assets` by default, so an installer's HTML can use a logo, a font or a stylesheet with no proxy and no second server.
+The two keys and the mapping are Lloyd's (2026-12-04): he wanted the URL path to be the installer's to choose, such as `/public`.
+The files are served from the pages' own origin, so the default `[self]` in `page.sources` already allows them.
+
+`url_path` is matched against requests, so the config accepts only plain segments with slashes between, and refuses `/health`, which is the service's own.
+It may be written without the slash at its start or with one at its end, `public`, `public/` or `/public/`, and is stored as `/public`: each is an obvious way to write the same path, and refusing three of them helped nobody (Lloyd, 2026-12-04).
+An installer's HTML should name a file relatively, `assets/logo.png`, so the address holds behind a proxy that serves the pages under a path; the service cannot check that, and the README says it.
+
+The directory's files share the form's origin, which is the reason for each rule in `signup/assets.go`:
+
+- A file is opened with `os.OpenInRoot`, which refuses a name, or a link inside the directory, that leads outside it.
+- Only regular files are served, so no directory is listed.
+- A name with a segment that starts with a dot is refused, so an editor's swap file or a `.git` directory left there is not public.
+- The `Content-Type` comes from a list the service carries, by the name's ending, because the image is distroless and has no system list for Go's `mime` package to read. The list holds stylesheets, images and fonts; everything else is `application/octet-stream`, which a browser downloads, so an HTML or script file in the directory is not shown or run.
+- `X-Content-Type-Options: nosniff` stops a browser from treating a file as a type its ending does not say.
+- Every file is sent with a policy of its own, `default-src 'none'; style-src 'unsafe-inline'; sandbox`, so a file opened as a page, an SVG being the case that matters, cannot run a script at the form's origin. A file a page loads as an image, font or stylesheet is not affected by it.
+
+A file is read on each request, with `Last-Modified` from the file, so an installer changes a logo without a reload.
+The directory itself is checked in `signup.New`: one that is missing is a wrong config, like a missing certificate, not an unready backend (see "Starting despite unready backends").
+The rules in the list above and reading per request are Claude's calls. Lloyd saw them before building, except the refusal of dot names and of links that lead outside, which were added while building (2026-12-04).
+Decided against, serving the directory at `/`, beside the pages: a file named like a future route would shadow it.
 
 ### Limits and cross-site posts
 
@@ -511,7 +535,7 @@ An interface lives with the code that uses it, as Go prefers: `signup.Directory`
 The config describes a program as `config.CommandConfig`, the YAML's shape, and hands the runner a `command.Command`, so `command` knows nothing of the config file.
 The clients are tested against `httptest` servers that answer as LLDAP 0.6.3 and Authelia 4.39.28 do, from source, and programs are tested as shell scripts the tests write.
 
-The page is one embedded template, and one inline script that the Content-Security-Policy allows by its hash, so the form works with any proxy and needs no static files; the only files it takes are those the config names for its text (see "The pages' text").
+The page is one embedded template, and one inline script that the Content-Security-Policy allows by its hash, so the form works with any proxy and needs no static files; the only files it takes are those the config names for its text (see "The pages' text"), and the only ones it serves are an installer's own (see "Files beside the pages").
 The script also disables the Sign up button once the form is sent, and shows a spinner and "Creating your account..." in its place, so a slow signup is not sent twice; CSS has no state for a form that has been sent, so this needs the script, and without it the form works as before (browser check in headless Chrome, 2026-12-02).
 It marks the button busy on the form's submit event, which the browser fires only after its own checks of the fields pass, and makes it ready again on pageshow, for a page the browser restores from its cache with Back; the restore from cache was not tried.
 
@@ -569,5 +593,5 @@ Verified by the live tests, against LLDAP 0.6.3 in Docker and in a real deployme
   Changing the email address is not part of it, since the new address would need verifying, which the service cannot do without mail of its own (see "Revealing that an email address has an account"); changing the password is Authelia's settings page.
 - To do: invites, links an admin gives out that let a person sign up, in place of verifying the address; how they are made and stored, and what each grants, is not decided.
 - Not decided: whether the form should be translatable; its labels, hints and the pieces of "The pages' text" come from the config, and the messages for a wrong field or a refused signup are English and fixed.
-- To do: a directory of images, fonts and stylesheets that the service serves itself, and a stylesheet of the installer's own; until then `self` in `page.sources` reaches a file only behind a proxy that serves one (see "The pages' Content-Security-Policy").
+- To do: a stylesheet of the installer's own, as a setting, added to the built-in look or in place of it; the page's HTML and built-in CSS are to be restructured first, since their class names then become something installers depend on. Until then a stylesheet is a `<link>` in a file of page text.
 - Not decided: whether attributes that `setup-lldap` creates for custom fields should be visible to their users in LLDAP; `setup-lldap` creates every attribute hidden and not editable by users, which suits attributes only admins set.

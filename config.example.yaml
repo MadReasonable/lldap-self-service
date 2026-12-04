@@ -72,7 +72,15 @@
 # address the page came from; an origin, such as https://cdn.example.com,
 # with no path; or data, for an image or font written into the page or
 # stylesheet as a data: URL. A list left out is [self], and [] allows none.
+# page.assets.directory names a directory of files, such as a logo or a
+# stylesheet, that the service serves under page.assets.url_path, so the
+# HTML can use them: <img src="assets/logo.png">. Everything in the
+# directory is public. A relative directory is relative to this file's
+# folder. Left out, the service serves no files.
 #page:
+#  assets:
+#    directory: assets
+#    url_path: /assets
 #  sources:
 #    images: [self]
 #    fonts: [self]

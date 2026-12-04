@@ -101,12 +101,19 @@ func (c *Config) shown() *yaml.Node {
 	return root
 }
 
-// shownPage prints the lists of sources, then each page's browser_title
+// shownPage prints the assets directory, if the config names one, and the
+// lists of sources, then each page's browser_title
 // and each of its pieces that has text or a file; a piece left to the
 // page has neither.
 func (c *Config) shownPage() *yaml.Node {
 	pages := map[string]*yaml.Node{}
 	page := mapping()
+	if a := c.Page.Assets; a.Directory != "" {
+		assets := mapping()
+		c.put(assets, "directory", text(a.Directory), "")
+		c.put(assets, "url_path", text(a.URLPath), c.from(isDefault, "page", "assets", "url_path"))
+		c.put(page, "assets", assets, "")
+	}
 	sources := mapping()
 	for _, l := range []struct {
 		name string
