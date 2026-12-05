@@ -103,7 +103,7 @@ var readOnlyAttributes = []string{"uuid", "creation_date", "modified_date", "pas
 
 // otherNames gives LLDAP's name for a field under the name other tools, and
 // earlier versions of this config, give it. The config takes only LLDAP's
-// names, so these are refused with the right one, rather than read as a new
+// names, so these are config errors that give the right one, not read as a new
 // text attribute that setup-lldap would create.
 var otherNames = map[string]string{"username": FieldUserID, "email": FieldMail}
 
@@ -125,7 +125,7 @@ func defaultFields(method string) []FieldConfig {
 }
 
 // resolveFields turns signup.form into the form's fields, in order, filling
-// in defaults and refusing a list the form could not be built from. method
+// in defaults. A list the form could not be built from is an error. method
 // is password.method, since only form has a password field.
 func resolveFields(list []FieldConfig, method string) ([]Field, error) {
 	if list == nil {

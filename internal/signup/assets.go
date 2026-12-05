@@ -60,7 +60,7 @@ func checkAssets(cfg *config.Config) error {
 // asset serves one file from the assets directory. The file is read on
 // each request, so a changed file needs no reload. Only regular files are
 // served, so a directory is never listed, and a name with a segment that
-// starts with a dot is refused, which keeps an editor's swap file or a
+// starts with a dot gets a 404, which keeps an editor's swap file or a
 // .git directory left there private. os.OpenInRoot refuses a name, or a
 // link in the directory, that leads outside it.
 func (s *Signup) asset(w http.ResponseWriter, r *http.Request) {

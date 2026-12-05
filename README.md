@@ -251,7 +251,7 @@ Both can hold placeholders, which the service fills in with the person's input:
 | `{{.CommandMessage}}` | With `password.method: command`, the first line the password program wrote to standard output; nothing if it wrote none, and with every other method. |
 
 The first three are meant for the confirmation page.
-On the signup page nobody has an account yet: they are empty when the form is first shown, and hold what the person typed when the form is shown again after a refused signup.
+On the signup page nobody has an account yet: they are empty when the form is first shown, and hold what the person typed when the form is shown again with an error.
 `{{.LoginURL}}` is the same on both pages.
 `{{.CommandMessage}}` is always empty on the signup page.
 The syntax is that of Go's templates, so a file can also show a part only when a value is set:
@@ -626,7 +626,7 @@ Each entry of `signup.form` is one field:
 | `field` | required | The LLDAP user attribute the field fills, by LLDAP's name, in any case. `user_id`, `mail`, `display_name`, `first_name`, `last_name` and `avatar` are handled as "A signup" describes; any other is a line of text, and `setup-lldap` creates it as text if LLDAP lacks it. Attributes LLDAP sets itself, `uuid`, `creation_date`, `modified_date` and `password_modified_date`, are refused, as are `username` and `email`, which are `user_id` and `mail` in LLDAP. `password`, allowed only with `password.method: form`, is the password, shown as a box for it and one to repeat it. |
 | `label` | the field's usual label, or the attribute's name | The field's name on the form. |
 | `hint` | the field's usual hint, if it has one | Shown beside the label, in parentheses the page adds. An optional field with no hint shows "optional". |
-| `required` | `false`, except for `user_id`, `mail` and `password` | Whether the form refuses a blank value. |
+| `required` | `false`, except for `user_id`, `mail` and `password` | Whether a blank value is an error on the form. |
 
 `user_id` and `mail` must both be listed, since their place in the list is their place on the page, and neither can be optional.
 With `password.method: form`, so must `password`, and the default form then ends with it.
@@ -660,7 +660,7 @@ signup:
 ```
 
 An attribute has one source, so the service refuses to start if a field fills an attribute that `signup.attributes` or `signup.time_attribute` also sets.
-With cleanup on, it also refuses a field for an attribute the pending rule tests, since a person could then approve their own signup by what they type.
+With cleanup on, a field for an attribute the pending rule tests is a config error too, since a person could then approve their own signup by what they type.
 
 ### Cleanup
 

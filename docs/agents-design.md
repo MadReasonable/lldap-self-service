@@ -137,7 +137,7 @@ Decided against, an `lldap.ca_file` key: `SSL_CERT_FILE` already does it for eve
 A failed password step, from an LDAP port that does not answer, a wrong admin password or a certificate that does not match, is reported by `check` and undoes the signup as every method's failure does (live tests).
 Decided against, a default from `lldap.url`'s host with port 3890: the LDAP port is often on another address or not published, and a guess would send a password somewhere the installer never named.
 
-The form's password is a `password` entry in `signup.form`, required in the list with `form` and refused with any other method, so the installer places it like any other field; the default form ends with it.
+The form's password is a `password` entry in `signup.form`, required in the list with `form` and a config error with any other method, so the installer places it like any other field; the default form ends with it.
 Decided against, adding the fields after the listed ones by itself: the installer could not place them, and `signup.form` would no longer be the complete list of what the page asks.
 It is not an attribute: LLDAP keeps passwords apart from attributes, and the entry shows a password box and a "Repeat password" box, named `password_repeat`, which no attribute can be, since LLDAP refuses an underscore in a new attribute's name.
 The service checks the two boxes match and the password has at least 8 characters, the minimum LLDAP's own pages and its `set-password` tool require; LLDAP's LDAP port checks no length (from source).
@@ -180,7 +180,7 @@ The service handles those six by name, with the username rule, the address check
 So a built-in attribute and an installer's own are written the same way, and an admin who knows LLDAP's schema reads the config without a translation.
 
 Decided against, separate keys for the two kinds, `field: email` for an attribute the service handles and `attribute: nickname` for the rest, the first design: the split was this project's own, and its names for the built-in ones, `username` and `email`, were not LLDAP's.
-`username` and `email` are refused with LLDAP's names in the error, not accepted as aliases, so each field has one name; without that refusal they would read as new text attributes that `setup-lldap` would create.
+`username` and `email` are config errors that give LLDAP's names, not aliases, so each field has one name; without that error they would read as new text attributes that `setup-lldap` would create.
 Decided against, choosing each field's input by the attribute's type in LLDAP's schema, so that any `JPEG_PHOTO` attribute got a photo upload: the form's shape would then depend on LLDAP's schema at runtime, which `serve` does not require to be right at startup.
 
 Left out, the list is the default form.
@@ -208,9 +208,9 @@ Cameras store a photo as the sensor saw it and record how to turn it in the EXIF
 A PNG's transparent areas become white, since JPEG has no transparency.
 
 The upload's header is checked with the other fields, which is cheap; decoding and scaling, the one costly step, happen only after the signup limits have counted the attempt.
-The form is a file-upload form only if it has the photo field, and a request larger than the form's text plus one photo is refused unread.
+The form is a file-upload form only if it has the photo field, and a request larger than the form's text plus one photo is not read: the form is shown again with an error, with status 413.
 
-Decided against, storing the upload as it came, JPEG only and within a size limit: no library, but most phone photos would be refused.
+Decided against, storing the upload as it came, JPEG only and within a size limit: no library, but most phone photos would be an error on the form.
 Decided against, cropping to a square: where to crop is a choice about someone's face that a server cannot make.
 
 ### Names
@@ -234,7 +234,7 @@ An installer wants the pages to match their own site: its name at the top, a wor
 Each page therefore has a fixed set of places where the config can replace the text: its title, a header above the title, the label of its button, and so on.
 This document and the code call the text at one such place a piece.
 Each piece has a key under its page's key, `page.signup` or `page.signup_confirmation`: the key's value is plain text, and the same key with `_file` added is the path of a file of HTML to use instead.
-The pages are named for what they do, so a later self-edit page takes `page.edit` and `page.edit_confirmation` in the same shape; those keys wait for that page, since the config refuses a key nothing uses.
+The pages are named for what they do, so a later self-edit page takes `page.edit` and `page.edit_confirmation` in the same shape; those keys wait for that page, since a key nothing uses is a config error.
 
 One rule covers every piece: the config holds words, and files hold markup.
 Text is escaped, so it cannot break the page, and HTML is never written inside YAML, where quoting it is error-prone.
@@ -259,7 +259,7 @@ Decided against, refusing such a config at start, which would make an installer 
 Three kinds of text are not pieces.
 A field's label and hint are already settings of the field, in `signup.form`.
 The message for an account kept after a failed password step is about one signup, so it is shown in place of `page.signup_confirmation.message`; an installer's message that hid a failure would leave the person waiting for an email that is not coming.
-The messages for a wrong field or a refused signup are fixed, in Go: the only reason to change them is translation, which is not a goal yet, and they would be seventeen more keys.
+The messages the form shows for a wrong field or a signup that was not created are fixed, in Go: the only reason to change them is translation, which is not a goal yet, and they would be seventeen more keys.
 
 The confirmation page's heading defaults to "Account created" for every password method.
 Decided against, a default per method, such as "Check your email" for the two that send a link: an account kept after its password step failed would then need a third heading, and the message under the heading already says what to do.
@@ -286,7 +286,7 @@ Each list defaults to `[self]`, the page's own origin, and an empty list allows 
 `self` reaches the files the service serves from `page.assets.directory` (see "Files beside the pages"), and any file a proxy serves under the same name; without either it reaches nothing, and no guard stops an installer from listing it anyway (Lloyd).
 
 A source is `self`, an origin, or `data`.
-An origin is a scheme, host and optional port, `http://` or `https://`, checked by one pattern in `config/sources.go`; a path, a wildcard, and anything with a space, quote or semicolon are refused when the config is read, because the sources are written into a header and a looser pattern could add a directive to it.
+An origin is a scheme, host and optional port, `http://` or `https://`, checked by one pattern in `config/sources.go`; a path, a wildcard, and anything with a space, quote or semicolon are config errors, because the sources are written into a header and a looser pattern could add a directive to it.
 `http://` is accepted although a page served over HTTPS will not load a font or stylesheet from it: the service cannot know what scheme a proxy in front serves, so the browser decides (Lloyd).
 `data` allows `data:` URLs for images and fonts, where the bytes are written in place of an address, as stylesheets often embed small images; such a load makes no request and an image cannot run a script, so it adds no way out of the page. It is refused for stylesheets, which have no use for it with inline styles allowed.
 `data` is not in the defaults, to keep the default policy the smallest that is useful (Claude's call).
@@ -302,22 +302,22 @@ Decided against, a list for scripts: an installer's script could read the passwo
 The two keys and the mapping are Lloyd's (2026-12-04): he wanted the URL path to be the installer's to choose, such as `/public`.
 The files are served from the pages' own origin, so the default `[self]` in `page.sources` already allows them.
 
-`url_path` is matched against requests, so the config accepts only plain segments with slashes between, and refuses `/health`, which is the service's own.
-It may be written without the slash at its start or with one at its end, `public`, `public/` or `/public/`, and is stored as `/public`: each is an obvious way to write the same path, and refusing three of them helped nobody (Lloyd, 2026-12-04).
+`url_path` is matched against requests, so only plain segments with slashes between are accepted, and `/health`, which is the service's own, is a config error.
+It may be written without the slash at its start or with one at its end, `public`, `public/` or `/public/`, and is stored as `/public`: each is an obvious way to write the same path, and making three of them config errors helped nobody (Lloyd, 2026-12-04).
 An installer's HTML should name a file relatively, `assets/logo.png`, so the address holds behind a proxy that serves the pages under a path; the service cannot check that, and the README says it.
 
 The directory's files share the form's origin, which is the reason for each rule in `signup/assets.go`:
 
 - A file is opened with `os.OpenInRoot`, which refuses a name, or a link inside the directory, that leads outside it.
 - Only regular files are served, so no directory is listed.
-- A name with a segment that starts with a dot is refused, so an editor's swap file or a `.git` directory left there is not public.
+- A name with a segment that starts with a dot gets a 404, so an editor's swap file or a `.git` directory left there is not public.
 - The `Content-Type` comes from a list the service carries, by the name's ending, because the image is distroless and has no system list for Go's `mime` package to read. The list holds stylesheets, images and fonts; everything else is `application/octet-stream`, which a browser downloads, so an HTML or script file in the directory is not shown or run.
 - `X-Content-Type-Options: nosniff` stops a browser from treating a file as a type its ending does not say.
 - Every file is sent with a policy of its own, `default-src 'none'; style-src 'unsafe-inline'; sandbox`, so a file opened as a page, an SVG being the case that matters, cannot run a script at the form's origin. A file a page loads as an image, font or stylesheet is not affected by it.
 
 A file is read on each request, with `Last-Modified` from the file, so an installer changes a logo without a reload.
 The directory itself is checked in `signup.New`: one that is missing is a wrong config, like a missing certificate, not an unready backend (see "Starting despite unready backends").
-The rules in the list above and reading per request are Claude's calls. Lloyd saw them before building, except the refusal of dot names and of links that lead outside, which were added while building (2026-12-04).
+The rules in the list above and reading per request are Claude's calls. Lloyd saw them before building, except the 404 for dot names and for links that lead outside, which were added while building (2026-12-04).
 Decided against, serving the directory at `/`, beside the pages: a file named like a future route would shadow it.
 
 ### Styling the pages
@@ -366,7 +366,7 @@ The button's hover and pressed shades are not in those screenshots, and differ s
 
 The service counts attempts in a sliding window, per client address and in total.
 Only allowed attempts are recorded, so memory is bounded by the total limit whatever the number of addresses.
-Every attempt that passes form validation counts, including ones refused as taken, so the form cannot be used to check usernames quickly.
+Every attempt that passes form validation counts, including ones answered with the username-taken error, so the form cannot be used to check usernames quickly.
 
 Behind a proxy, the client address is the last `X-Forwarded-For` entry that is not a trusted proxy, because each proxy appends the address it received the request from and anything to its left may have been written by the client.
 
@@ -636,5 +636,5 @@ Also verified there (2026-12-04, `TestLiveAutheliaUsernameCase`): a username typ
   The page has to know who is signed in, which Authelia can tell it through forward-auth or OpenID Connect; how is not decided.
   Changing the email address is not part of it, since the new address would need verifying, which the service cannot do without mail of its own (see "Revealing that an email address has an account"); changing the password is Authelia's settings page.
 - To do: invites, links an admin gives out that let a person sign up, in place of verifying the address; how they are made and stored, and what each grants, is not decided.
-- Not decided: whether the form should be translatable; its labels, hints and the pieces of "The pages' text" come from the config, and the messages for a wrong field or a refused signup are English and fixed.
+- Not decided: whether the form should be translatable; its labels, hints and the pieces of "The pages' text" come from the config, and the messages for a wrong field or a signup that was not created are English and fixed.
 - Not decided: whether attributes that `setup-lldap` creates for custom fields should be visible to their users in LLDAP; `setup-lldap` creates every attribute hidden and not editable by users, which suits attributes only admins set.

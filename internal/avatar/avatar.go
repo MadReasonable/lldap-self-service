@@ -19,7 +19,7 @@ import (
 // avatarSide pixels, turns it the way its EXIF orientation says, and stores
 // that as a JPEG.
 const (
-	MaxBytes        = 10 << 20   // an upload larger than this is refused unread
+	MaxBytes        = 10 << 20   // an upload larger than this is an error, unread
 	maxAvatarPixels = 50_000_000 // decoding takes memory in proportion to this
 	avatarSide      = 512
 	avatarQuality   = 85
