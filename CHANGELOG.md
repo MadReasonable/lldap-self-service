@@ -2,6 +2,12 @@
 
 Before 1.0, a minor release can change config keys.
 
+## [0.2.1] - 2026-12-05
+
+### Added
+
+- `page.favicon`: an image file that the service serves at `/favicon.ico` and that all pages link to, with optional `sizes`. It is written as a list, but takes one icon for now.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

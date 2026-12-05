@@ -257,11 +257,14 @@ func Load(path string) (*Config, error) {
 	}
 	// The certificate's paths are relative to the config file, wherever the
 	// service is started from, as a deployment keeps them side by side.
-	// A page's text files, the stylesheet and the assets directory are
-	// relative to it for the same reason.
+	// A page's text files, the stylesheet, the icons and the assets
+	// directory are relative to it for the same reason.
 	files := []*string{&c.TLS.Cert, &c.TLS.Key, &c.Page.Assets.Directory, &c.Page.Stylesheet.File}
 	for _, piece := range c.Page.pieces() {
 		files = append(files, piece.file)
+	}
+	for i := range c.Page.Favicon {
+		files = append(files, &c.Page.Favicon[i].File)
 	}
 	for _, p := range files {
 		if *p != "" && !filepath.IsAbs(*p) {

@@ -283,7 +283,7 @@ It is there so that markup which reached the page against the service's intent, 
 
 The policy was in the first commit with nothing listed for images, fonts or linked stylesheets, which `default-src 'none'` then refused; that was not a decision of Lloyd's, and the lists are what he decided once pieces could be files of HTML (2026-12-04).
 Each list defaults to `[self]`, the page's own origin, and an empty list allows none, so an installer can close what the default opens.
-`self` reaches the files the service serves from `page.assets.directory` (see "Files beside the pages"), and any file a proxy serves under the same name; without either it reaches nothing, and no guard stops an installer from listing it anyway (Lloyd).
+`self` reaches the files the service serves from `page.assets.directory` (see "Files beside the pages"), the icon (see "The pages' icon"), and any file a proxy serves under the same name; without either it reaches nothing, and no guard stops an installer from listing it anyway (Lloyd).
 
 A source is `self`, an origin, or `data`.
 An origin is a scheme, host and optional port, `http://` or `https://`, checked by one pattern in `config/sources.go`; a path, a wildcard, and anything with a space, quote or semicolon are config errors, because the sources are written into a header and a looser pattern could add a directive to it.
@@ -361,6 +361,26 @@ The text boxes keep the browser's own appearance, so the colour variables do not
 The restructure changed nothing an eye can see: screenshots of thirteen states of the pages, in the light and the dark theme, were compared before and after in headless Chrome 2026-12-04. The confirmation pages were identical to the pixel; on the form, only the hints differed, in the smoothing of their edges, because their colour is now `--muted-color` where it was the text at 75% opacity.
 The button's hover and pressed shades are not in those screenshots, and differ slightly from the fixed colours they replaced.
 `color-mix()` and cascade layers need a browser from 2023 or later; an older one shows the pages unstyled but working.
+
+### The pages' icon
+
+`page.favicon` names an icon file, which the service serves at `/favicon.ico` and both pages link to as `favicon.ico`, relatively.
+Serving it at that address, rather than only linking to a file elsewhere, is what lets a request that reads no page find it: a browser opening a response without a `<head>`, or a tool that fetches a site's icon by convention (Lloyd, 2026-12-04).
+The relative link keeps the icon working behind a proxy at a path, where the host's `/favicon.ico` belongs to the proxy (Claude's call).
+The file keeps its own type whatever its name, since browsers go by `Content-Type`, so the address says `.ico` and the file can be any image in the assets list of types (`assetTypes`, the one home of that list; Claude's call, wider than the six endings first proposed).
+It is sent with the headers of an asset, `nosniff` and the asset policy, because it shares the form's origin and an SVG opened on its own could otherwise run a script there.
+
+The key is a list of entries, each a `file` and optional `sizes`, though only one entry is accepted (Lloyd, 2026-12-04: "We should support that syntax, even if we only support one favicon right now").
+A list from the start means several icons can come later without changing the key from a mapping to a list, which would break configs.
+`sizes` is passed through to the link's `sizes` attribute as written, after a check that each is a size HTML allows: `<width>x<height>` with no leading zeros, not necessarily square, or `any`, in any case, with no repeats.
+With one link a browser has nothing to choose between, so the attribute changes nothing it shows; it is there for the list's later use.
+The sizes are not checked against the file, which would mean parsing `.ico` and PNG headers (Claude's call); a check can be added later without a change to the config.
+
+The file is read by `signup.New()`, at start, in `check` and on a reload, and served from memory, as the stylesheet is (Lloyd, 2026-12-04).
+Reading it per request, as the assets directory does, would show an edit without a reload, but a deleted or renamed icon would then be a quiet 404 that `check` cannot catch.
+A config whose `page.sources.images` lacks `self` is an error, because the browser applies `img-src` to the icon and would refuse it without a sign (Claude's call).
+
+Decided against: a key that holds the icon's address, served from the assets directory or another origin. It needed no new route, but cannot answer at `/favicon.ico`, since `page.assets.url_path` cannot be the root, and it made an installer set up an assets directory for one file.
 
 ### Limits and cross-site posts
 
@@ -578,7 +598,7 @@ An interface lives with the code that uses it, as Go prefers: `signup.Directory`
 The config describes a program as `config.CommandConfig`, the YAML's shape, and hands the runner a `command.Command`, so `command` knows nothing of the config file.
 The clients are tested against `httptest` servers that answer as LLDAP 0.6.3 and Authelia 4.39.28 do, from source, and programs are tested as shell scripts the tests write.
 
-The page is one embedded template, and one inline script that the Content-Security-Policy allows by its hash, so the form works with any proxy and needs no static files; the only files it takes are those the config names for its text (see "The pages' text"), and the only ones it serves are an installer's own (see "Files beside the pages").
+The page is one embedded template, and one inline script that the Content-Security-Policy allows by its hash, so the form works with any proxy and needs no static files; the only files it takes are those the config names for its text (see "The pages' text"), its stylesheet (see "Styling the pages") and its icon (see "The pages' icon"), and the only ones it serves are an installer's own (see "Files beside the pages" and "The pages' icon").
 The script also disables the Sign up button once the form is sent, and shows a spinner and "Creating your account..." in its place, so a slow signup is not sent twice; CSS has no state for a form that has been sent, so this needs the script, and without it the form works as before (browser check in headless Chrome, 2026-12-02).
 It marks the button busy on the form's submit event, which the browser fires only after its own checks of the fields pass, and makes it ready again on pageshow, for a page the browser restores from its cache with Back; the restore from cache was not tried.
 
@@ -636,5 +656,6 @@ Also verified there (2026-12-04, `TestLiveAutheliaUsernameCase`): a username typ
   The page has to know who is signed in, which Authelia can tell it through forward-auth or OpenID Connect; how is not decided.
   Changing the email address is not part of it, since the new address would need verifying, which the service cannot do without mail of its own (see "Revealing that an email address has an account"); changing the password is Authelia's settings page.
 - To do: invites, links an admin gives out that let a person sign up, in place of verifying the address; how they are made and stored, and what each grants, is not decided.
+- Not decided: several icons in `page.favicon`, a link for each so a browser picks by `sizes`; which entry answers `/favicon.ico`, and where the others are served, is not decided.
 - Not decided: whether the form should be translatable; its labels, hints and the pieces of "The pages' text" come from the config, and the messages for a wrong field or a signup that was not created are English and fixed.
 - Not decided: whether attributes that `setup-lldap` creates for custom fields should be visible to their users in LLDAP; `setup-lldap` creates every attribute hidden and not editable by users, which suits attributes only admins set.

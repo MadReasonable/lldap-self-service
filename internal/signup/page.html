@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Text.BrowserTitle}}</title>
-{{if not .ReplaceDefaults}}<style>
+{{if .Favicon}}<link rel="icon" href="favicon.ico"{{with .FaviconSizes}} sizes="{{.}}"{{end}}>
+{{end}}{{if not .ReplaceDefaults}}<style>
   /* The pages' default styles. They are one cascade layer, so a rule
      outside the layer wins over every rule here, whatever the two
      selectors are. The variables on :root are their settings; README.md

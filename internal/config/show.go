@@ -102,8 +102,8 @@ func (c *Config) shown() *yaml.Node {
 }
 
 // shownPage prints the assets directory, if the config names one, the
-// lists of sources, and the stylesheet, if the config names one, then each
-// page's browser_title
+// lists of sources, the stylesheet, if the config names one, and the
+// icons, if it lists any, then each page's browser_title
 // and each of its pieces that has text or a file; a piece left to the
 // page has neither.
 func (c *Config) shownPage() *yaml.Node {
@@ -132,6 +132,18 @@ func (c *Config) shownPage() *yaml.Node {
 		c.put(stylesheet, "file", text(s.File), "")
 		c.put(stylesheet, "mode", text(s.Mode), c.from(isDefault, "page", "stylesheet", "mode"))
 		c.put(page, "stylesheet", stylesheet, "")
+	}
+	if len(c.Page.Favicon) > 0 {
+		icons := &yaml.Node{Kind: yaml.SequenceNode}
+		for _, f := range c.Page.Favicon {
+			icon := mapping()
+			c.put(icon, "file", text(f.File), "")
+			if len(f.Sizes) > 0 {
+				c.put(icon, "sizes", list(f.Sizes), "")
+			}
+			icons.Content = append(icons.Content, icon)
+		}
+		c.put(page, "favicon", icons, "")
 	}
 	for _, p := range []struct{ key, browserTitle, title string }{
 		{PageSignup, c.Page.Signup.BrowserTitle, c.Page.Signup.Title},

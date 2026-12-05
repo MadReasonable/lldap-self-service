@@ -110,5 +110,5 @@ The live tests in `internal/livetest` run the same code against a real LLDAP, Au
 
 Standard library first.
 The only third-party modules are `go.yaml.in/yaml/v3`, `golang.org/x/image`, for scaling photos, and `github.com/go-ldap/ldap/v3`, for setting passwords through LLDAP's LDAP port; add nothing else without asking.
-The page is one embedded template with no build step; the only files it takes are the HTML files the config names for its text and the stylesheet `page.stylesheet.file` names, and the only ones it serves are those in the directory `page.assets.directory` names.
+The page is one embedded template with no build step; the only files it takes are the HTML files the config names for its text, the stylesheet `page.stylesheet.file` names and the icon `page.favicon` names, and the only ones it serves are the icon and those in the directory `page.assets.directory` names.
 The image is a static binary on distroless, which has no shell.

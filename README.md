@@ -422,6 +422,36 @@ Two things stay, because the pages need them in order to work:
 
 A rule of yours can still change either, by naming `#signup-button` or `#email-in-use`.
 
+### The pages' icon
+
+A browser shows a site's icon, its favicon, in the tab and beside a bookmark, and the service can serve one of yours:
+
+```yaml
+page:
+  favicon:
+    - file: favicon.ico
+      sizes: [16x16, 32x32, 48x48]
+```
+
+`file` is the image, and a relative path starts from the config file's folder.
+The service serves it at `favicon.ico` beside the pages, whatever the file's name, and both pages link to it there.
+The link has no leading slash, so behind a proxy that serves the pages under a path of its own, the icon's address follows the pages.
+With the service at the root of a host, the icon is at `/favicon.ico`, which is also where a browser or a bookmark tool looks for an icon without reading a page.
+
+The file is sent as the type its name's ending says, and a browser goes by that type, not by the address, so a PNG or an SVG works as well as an `.ico`.
+The endings it takes are `.ico`, `.png`, `.svg`, `.jpg`, `.jpeg`, `.gif`, `.webp` and `.avif`.
+
+`sizes` lists the sizes of the images in the file, which the pages pass on to the browser in the link's `sizes` attribute.
+A size is `<width>x<height>` in pixels, such as `32x32`, or `any`, for an image that scales, such as an SVG.
+A browser uses the sizes to choose between icons, so with one icon they change nothing it shows, and they can be left out.
+The service does not check them against the file.
+
+`page.favicon` is a list so that a later version can serve several icons, such as a small one for tabs and a large one for a phone's home screen.
+This version takes one, and a list of more is an error.
+
+The file is read when the service starts and on a reload, so a change to it needs a reload.
+A file that is missing, is a directory, or has an ending not listed above is an error, and so is a `page.sources.images` without `self`, because the browser would then refuse the icon; the service prints the error and does not start, and a reload keeps the running config.
+
 ### Pending signups and cleanup
 
 Cleanup deletes signups that nobody approved.
@@ -596,6 +626,21 @@ A file of CSS for both pages; see "Styling the pages".
 |---|---|---|
 | `page.stylesheet.file` | none | The file of CSS. Relative to the config file's folder. Read at start and on a reload. |
 | `page.stylesheet.mode` | `merge` | `merge` adds the file to the default styles, and its rules win; `replace` leaves the default styles out. Not allowed without `file`. |
+
+### Page icon
+
+The icon both pages link to; see "The pages' icon".
+
+| Key | Default | Meaning |
+|---|---|---|
+| `page.favicon` | none | A list of icons. This version takes one. Needs `self` in `page.sources.images`. |
+
+Each entry of `page.favicon` is one icon:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `file` | required | The image, served at `favicon.ico` beside the pages. Relative to the config file's folder. Read at start and on a reload. It ends in `.ico`, `.png`, `.svg`, `.jpg`, `.jpeg`, `.gif`, `.webp` or `.avif`. |
+| `sizes` | none | The sizes of the images in the file, for the link's `sizes` attribute: each `<width>x<height>` in pixels, or `any`. Not checked against the file. |
 
 ### Page sources
 

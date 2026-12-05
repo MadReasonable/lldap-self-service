@@ -81,6 +81,11 @@
 # pages. With mode merge, which is used if mode is left out, its rules win
 # over the pages' default styles; with mode replace, the default styles
 # are left out. A relative file is relative to this file's folder.
+# page.favicon lists the icon a browser shows in the tab; this version
+# takes one. The service serves the file at favicon.ico beside the pages,
+# whatever its name, and both pages link to it. sizes, which can be left
+# out, are the sizes of the images in the file, each <width>x<height> in
+# pixels, or any. A relative file is relative to this file's folder.
 #page:
 #  assets:
 #    directory: assets
@@ -92,6 +97,9 @@
 #  stylesheet:
 #    file: style.css
 #    mode: merge
+#  favicon:
+#    - file: favicon.ico
+#      sizes: [16x16, 32x32, 48x48]
 #  signup:
 #    browser_title: Sign up
 #    title: Sign up

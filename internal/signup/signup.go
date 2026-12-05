@@ -117,23 +117,30 @@ type Signup struct {
 	texts *texts
 	// stylesheet is the CSS of page.stylesheet.file, "" with none.
 	stylesheet template.CSS
-	policy     string // the Content-Security-Policy header
-	limiter    *Limiter
-	proxies    []netip.Prefix
-	log        *slog.Logger
-	now        func() time.Time
+	// favicon is the icon of page.favicon, nil with none.
+	favicon *favicon
+	policy  string // the Content-Security-Policy header
+	limiter *Limiter
+	proxies []netip.Prefix
+	log     *slog.Logger
+	now     func() time.Time
 }
 
-// New reads the files the config's page text names, and the stylesheet,
-// and fails if a piece of that text cannot be shown, if the stylesheet
-// cannot go into the page, or if the assets directory the config names is
-// missing; it contacts nothing.
+// New reads the files the config's page text names, the stylesheet and
+// the icon, and fails if a piece of that text cannot be shown, if the
+// stylesheet cannot go into the page, if the icon is not an image file, or
+// if the assets directory the config names is missing; it contacts
+// nothing.
 func New(cfg *config.Config, dir Directory, step password.Step, log *slog.Logger) (*Signup, error) {
 	texts, err := loadTexts(cfg)
 	if err != nil {
 		return nil, err
 	}
 	stylesheet, err := loadStylesheet(cfg)
+	if err != nil {
+		return nil, err
+	}
+	icon, err := loadFavicon(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -146,6 +153,7 @@ func New(cfg *config.Config, dir Directory, step password.Step, log *slog.Logger
 		step:       step,
 		texts:      texts,
 		stylesheet: stylesheet,
+		favicon:    icon,
 		policy:     contentSecurityPolicy(cfg.Page.Sources),
 		limiter:    NewLimiter(time.Duration(cfg.Limits.Window), cfg.Limits.PerAddress, cfg.Limits.Total),
 		proxies:    cfg.Proxies(),
@@ -167,13 +175,17 @@ func (s *Signup) Continue(previous *Signup) {
 // another site cannot make a visitor's browser sign someone up. It also
 // answers /health, for the health command, without contacting LLDAP: it
 // says the service is up, not that signups work. With an assets directory
-// in the config, it serves that directory's files under page.assets.url_path.
+// in the config, it serves that directory's files under page.assets.url_path,
+// and with page.favicon, the icon at /favicon.ico.
 func (s *Signup) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.form)
 	mux.HandleFunc("POST /{$}", s.submit)
 	if assets := s.cfg.Page.Assets; assets.Directory != "" {
 		mux.HandleFunc("GET "+assets.URLPath+"/", s.asset)
+	}
+	if s.favicon != nil {
+		mux.HandleFunc("GET "+faviconPath, s.serveFavicon)
 	}
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -228,6 +240,10 @@ type pageData struct {
 	// stylesheet styles it from plain HTML.
 	Stylesheet      template.CSS
 	ReplaceDefaults bool
+	// Favicon links the page to the icon; FaviconSizes is the link's
+	// sizes attribute, "" for none.
+	Favicon      bool
+	FaviconSizes string
 }
 
 // fieldView is one field as the page shows it.
@@ -262,6 +278,10 @@ func (s *Signup) render(w http.ResponseWriter, status int, sub submission, d pag
 	d.Script = template.JS(pageScript)
 	d.Stylesheet = s.stylesheet
 	d.ReplaceDefaults = s.cfg.Page.Stylesheet.Mode == config.StylesheetReplace
+	if s.favicon != nil {
+		d.Favicon = true
+		d.FaviconSizes = s.favicon.sizes
+	}
 	for _, f := range s.cfg.Fields() {
 		v := fieldView{Field: f, Value: sub.values[f.Name], Error: sub.errors[f.Name]}
 		switch f.Builtin {

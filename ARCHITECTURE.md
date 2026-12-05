@@ -62,6 +62,7 @@ Its CSS is in two parts, the default styles, in a cascade layer that an installe
 `stylesheet.go` reads the file `page.stylesheet.file` names, which the page puts after its own CSS, and with `page.stylesheet.mode: replace` in place of the default styles.
 `contentSecurityPolicy()` builds that header for each instance, with the sources of images, fonts and stylesheets that `page.sources` lists (`config/sources.go` checks them).
 `assets.go` serves the files in `page.assets.directory`, an installer's images, fonts and stylesheets, under `page.assets.url_path`.
+`favicon.go` reads the icon `page.favicon` names and serves it at `/favicon.ico`, with the headers of an asset; the page links to it.
 `text.go` holds the pieces of text the config can replace on each page (`config/page.go` lists them): it reads their files, tries each piece when the service starts, and fills in a person's values for the template.
 
 ### `internal/avatar`

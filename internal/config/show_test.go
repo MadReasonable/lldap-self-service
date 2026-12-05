@@ -44,6 +44,9 @@ page:
   stylesheet:
     file: /etc/lldap-self-service/style.css
     mode: replace
+  favicon:
+    - file: /etc/lldap-self-service/favicon.ico
+      sizes: [16x16, 32x32]
   signup:
     browser_title: Join
     title: Join us
@@ -176,9 +179,9 @@ func TestShowSaysWhereValuesCameFrom(t *testing.T) {
 			"after: 0 # cleanup is off",
 			"images: [self] # default",
 			"stylesheets: [self] # default",
-		}, []string{"\n  url: https://login.example.com #", "hooks:", "assets:", "stylesheet:"}},
+		}, []string{"\n  url: https://login.example.com #", "hooks:", "assets:", "stylesheet:", "favicon:"}},
 		{"page files", []string{"directory: /etc/lldap-self-service/assets\n", "url_path: /assets # default", "file: /etc/lldap-self-service/style.css\n", "mode: merge # default"}, nil},
-		{"page text", []string{"url_path: /public\n", "mode: replace\n", "images: [self, data, 'https://cdn.example.com']\n", "fonts: []\n", "stylesheets: ['https://cdn.example.com']\n"}, nil},
+		{"page text", []string{"url_path: /public\n", "mode: replace\n", "images: [self, data, 'https://cdn.example.com']\n", "fonts: []\n", "stylesheets: ['https://cdn.example.com']\n", "- file: /etc/lldap-self-service/favicon.ico\n", "sizes: [16x16, 32x32]\n"}, nil},
 		{"only login_url", []string{
 			"url: https://auth.example.com # from login_url, without its query",
 			"cleanup: # ignored: cleanup is off",
