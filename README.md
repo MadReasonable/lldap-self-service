@@ -334,21 +334,41 @@ What the service does with the directory:
 - A stylesheet, an image or a font is sent as what its name's ending says: `.css`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.ico`, `.woff2`, `.woff`, `.ttf` or `.otf`. A file with any other ending is sent as a download, so an HTML or script file put there does not run.
 - A directory that does not exist is an error when the service starts, in `check`, and on a reload, which then keeps the running config.
 
-### The pages' look
+### Styling the pages
 
-The pages come with a look of their own, and CSS of yours can change it.
-A `<style>` element in a file of page text applies to the page that file is on:
+The pages come with default styles, and a stylesheet of yours can add to them or take their place:
 
-```html
-<style>
-  :root {
-    --accent-color: #b45309;
-    --width: 30rem;
-  }
-</style>
+```yaml
+page:
+  stylesheet:
+    file: style.css
+    mode: merge
 ```
 
-The quickest changes are to the look's variables, set on `:root` as above:
+`file` is a file of CSS, which the service puts into both pages after their own CSS.
+A relative path starts from the config file's folder.
+The file is read when the service starts and on a reload, so a change to it needs a reload.
+
+`mode` is `merge` or `replace`, and defaults to `merge` if not set:
+
+- `merge` keeps the default styles, and every rule in your file wins over them.
+- `replace` leaves the default styles out, so your file styles the pages from plain HTML. See "Replacing the default styles" below.
+
+With `merge`, the quickest way to change the pages' appearance is to set the CSS variables:
+
+```css
+:root {
+  --accent-color: #b45309;
+  --width: 30rem;
+}
+```
+
+A file that contains `</style` is an error, because it would end the `<style>` element the service puts the CSS in: the service prints the error and does not start.
+What a stylesheet loads, with `url()` or `@import`, is subject to `page.sources`, like the rest of the page.
+
+A `<style>` element in a file of page text also works, for a rule that belongs to one page.
+
+The variables, set on `:root` as above:
 
 | Variable | Default | What it sets |
 |---|---|---|
@@ -364,10 +384,11 @@ The quickest changes are to the look's variables, set on `:root` as above:
 | `--width` | `26rem` | The page's width. |
 | `--button-width` | `100%` | The button's width. A narrower button is centred; `fit-content` makes it as wide as its label. |
 
-The text boxes keep the browser's own look, so the colour variables do not reach them; a rule for `.field input` does.
+The text boxes keep the browser's own appearance, so the colour variables do not reach them; a rule for `.field input` does.
+Set the page's background with `--background-color`: a `background` on `body` colours only the column the form is in, because the default styles put the page's background on `:root`.
 
-Any other rule of yours also wins over the built-in look, however it selects, because the built-in look is in a CSS cascade layer named `defaults` and yours is outside it.
-So `input { padding: 1rem; }` is enough to change every text box.
+Any other rule of yours also wins over the default styles, however it selects: `input { padding: 1rem; }` is enough to change every text box.
+This works because the default styles are in a CSS cascade layer, named `defaults`: a layer is a group of rules that CSS ranks below every rule outside it.
 The parts of the pages a rule can select:
 
 | Selector | Part |
@@ -382,11 +403,24 @@ The parts of the pages a rule can select:
 | `.fields` | All the fields, without the button. |
 | `.field` | One field: its label, its box, and its error. `.field.invalid` is a field that is wrong, and `[data-field="user_id"]` selects a field by name. |
 | `.field-group[data-group="password"]` | The password and its repeat, two fields, together. |
-| `.field .hint`, `.field .error` | A field's hint and its error message. The look adds the parentheses around a hint. |
+| `.field .hint`, `.field .error` | A field's hint and its error message. The default styles add the parentheses around a hint. |
 | `#signup-button`, also `.primary` | The Sign up button. While a signup is sent it has the class `busy`. |
 | `#email-in-use` | The dialog shown when the email address already has an account. |
 
 These names, and the variables, stay the same from one release to the next.
+
+#### Replacing the default styles
+
+With `mode: replace` the pages have none of the default styles: no colours, spacing, widths or fonts, no variables, and no parentheses around hints.
+A page with an empty stylesheet looks like plain HTML, and your file styles it from there, using the selectors above.
+The pages also stop following the browser's dark theme, and are light unless your file sets `color-scheme: light dark` on `:root`.
+
+Two things stay, because the pages need them in order to work:
+
+- While a signup is sent, the button shows a spinner and its busy label in place of its label.
+- The dialog for an email address that already has an account is centred over the form, and the page behind it is dimmed.
+
+A rule of yours can still change either, by naming `#signup-button` or `#email-in-use`.
 
 ### Pending signups and cleanup
 
@@ -553,6 +587,15 @@ A directory of files the service serves beside the pages; see "Files beside the 
 |---|---|---|
 | `page.assets.directory` | none | The directory of files to serve. Relative to the config file's folder. Without it the service serves no files. |
 | `page.assets.url_path` | `/assets` | The path the files are served under. `public`, `public/` and `/public/` all mean `/public`. It cannot be `/health`. Not allowed without `directory`. |
+
+### Page stylesheet
+
+A file of CSS for both pages; see "Styling the pages".
+
+| Key | Default | Meaning |
+|---|---|---|
+| `page.stylesheet.file` | none | The file of CSS. Relative to the config file's folder. Read at start and on a reload. |
+| `page.stylesheet.mode` | `merge` | `merge` adds the file to the default styles, and its rules win; `replace` leaves the default styles out. Not allowed without `file`. |
 
 ### Page sources
 

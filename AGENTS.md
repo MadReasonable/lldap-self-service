@@ -46,7 +46,7 @@ Mistakes that compile, pass the nearby tests, and break a rule elsewhere:
 - **Giving the password a place it can leave from.** With `password.method: form`, the password travels only in `submission.password` and `command.Input.Password`, which is tagged `json:"-"`; putting it in `submission.values`, a log attribute or an encoded field would send it back to the browser, into the log, or to every hook (The service and LLDAP's LDAP port).
 - **Printing or logging from a map in iteration order.** Go randomizes it, so sort first, as `show-config` does for `signup.attributes`.
 - **Keeping state, or starting a goroutine, outside the instance.** A reload replaces `serve.Instance`, so anything built from the config belongs in it and is built in `serve.Build`, and anything it starts stops in its `stop`, as cleanup does; a value cached elsewhere keeps the old config after a reload.
-- **Renaming a part of the page.** The CSS variables, ids, classes and `data-` attributes in `page.html` are what installers' stylesheets select by, listed in the README's "The pages' look"; renaming or removing one breaks their pages with no error anywhere. A rule about appearance goes inside `@layer defaults`, and one the page needs in order to work goes outside it (The pages' look).
+- **Renaming a part of the page.** The CSS variables, ids, classes and `data-` attributes in `page.html` are what installers' stylesheets select by, listed in the README's "Styling the pages"; renaming or removing one breaks their pages with no error anywhere. A rule about appearance goes in the default styles, inside `@layer defaults`, and one the page needs in order to work goes outside it, because `page.stylesheet.mode: replace` leaves the default styles out (Styling the pages).
 - **Changing the page's inline script.** The Content-Security-Policy allows it by its hash, which `contentSecurityPolicy` computes from `pageScript`; keep the script in that constant, and a test checks the page sends the same text.
 
 ## Code map
@@ -110,5 +110,5 @@ The live tests in `internal/livetest` run the same code against a real LLDAP, Au
 
 Standard library first.
 The only third-party modules are `go.yaml.in/yaml/v3`, `golang.org/x/image`, for scaling photos, and `github.com/go-ldap/ldap/v3`, for setting passwords through LLDAP's LDAP port; add nothing else without asking.
-The page is one embedded template with no build step; the only files it takes are the HTML files the config names for its text, and the only ones it serves are those in the directory `page.assets.directory` names.
+The page is one embedded template with no build step; the only files it takes are the HTML files the config names for its text and the stylesheet `page.stylesheet.file` names, and the only ones it serves are those in the directory `page.assets.directory` names.
 The image is a static binary on distroless, which has no shell.

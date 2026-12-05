@@ -4,8 +4,9 @@ import "fmt"
 
 // PageConfig is what an installer can change about the service's pages:
 // their text, one section per page, named for the page's purpose; the
-// files the service serves beside them (see AssetsConfig); and the sources
-// they may load from (see SourcesConfig).
+// files the service serves beside them (see AssetsConfig); the sources
+// they may load from (see SourcesConfig); and a stylesheet (see
+// StylesheetConfig).
 //
 // A page has a fixed set of places where the config can replace the text,
 // such as its title or the label of its button. A piece is the text at one
@@ -18,9 +19,10 @@ import "fmt"
 // browser_title, the title in the browser's tab, is the exception: a tab
 // shows only text, so it has no file.
 type PageConfig struct {
-	// Assets and Sources apply to every page.
+	// Assets, Sources and Stylesheet apply to every page.
 	Assets       AssetsConfig           `yaml:"assets"`
 	Sources      SourcesConfig          `yaml:"sources"`
+	Stylesheet   StylesheetConfig       `yaml:"stylesheet"`
 	Signup       SignupPageConfig       `yaml:"signup"`
 	Confirmation ConfirmationPageConfig `yaml:"signup_confirmation"`
 }
@@ -154,6 +156,9 @@ func (c *Config) completePage() error {
 		return err
 	}
 	if err := c.completeSources(); err != nil {
+		return err
+	}
+	if err := c.completeStylesheet(); err != nil {
 		return err
 	}
 	for _, ref := range c.Page.pieces() {

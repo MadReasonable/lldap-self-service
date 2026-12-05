@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Text.BrowserTitle}}</title>
-<style>
-  /* The look of the pages. It is one cascade layer, so a rule outside the
-     layer wins over every rule here, whatever the two selectors are. The
-     variables on :root are the look's settings; README.md lists them. */
+{{if not .ReplaceDefaults}}<style>
+  /* The pages' default styles. They are one cascade layer, so a rule
+     outside the layer wins over every rule here, whatever the two
+     selectors are. The variables on :root are their settings; README.md
+     lists them. */
   @layer defaults {
     :root {
       color-scheme: light dark;
@@ -54,9 +55,9 @@
     dialog h2 { font-size: 1.15rem; margin-top: 0; }
     dialog .actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   }
-</style>
+</style>{{end}}
 <style>
-  /* What the pages need in order to work, whatever their look. The
+  /* What the pages need in order to work, however they are styled. The
      selectors start from an id so that a general rule in an installer's
      stylesheet, such as one for every span, does not undo them. */
   /* While a signup is sent, the page's script marks the button busy: a
@@ -72,6 +73,9 @@
      dialog would get. */
   #email-in-use[open] { position: fixed; inset: 0; margin: auto; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5); }
 </style>
+{{with .Stylesheet}}<style>
+{{.}}
+</style>{{end}}
 </head>
 <body data-page="{{if .Done}}signup_confirmation{{else}}signup{{end}}">
 {{with .Text.Header}}<header>{{.}}</header>{{end}}

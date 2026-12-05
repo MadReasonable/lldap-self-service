@@ -13,7 +13,7 @@ import (
 
 // The page shows the fields in the order listed, with their labels and
 // hints, and only the ones listed. A hint's parentheses come from the
-// page's look, not its markup.
+// page's default styles, not its markup.
 func TestFormShowsConfiguredFields(t *testing.T) {
 	s, _, _ := newTestSignup(t, testkit.CustomForm)
 	w := httptest.NewRecorder()

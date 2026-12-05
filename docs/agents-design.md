@@ -185,7 +185,7 @@ Decided against, choosing each field's input by the attribute's type in LLDAP's 
 
 Left out, the list is the default form.
 The username and the email address, `user_id` and `mail`, must be in every list and cannot be optional: LLDAP cannot create a user without them, the reset email has nowhere else to go, and their place in the list is their place on the page, so they are not added silently.
-The page adds the parentheses around a hint, so every hint looks the same whoever wrote it; they come from the page's look, in CSS, so a stylesheet can show a hint another way (see "The pages' look").
+The page adds the parentheses around a hint, so every hint looks the same whoever wrote it; they come from the page's default styles, in CSS, so a stylesheet can show a hint another way (see "Styling the pages").
 Each field's input on the page is named by its attribute, lower-cased; LLDAP keeps attribute names unique regardless of case, so no two fields share an input.
 
 Each attribute has one source.
@@ -319,32 +319,43 @@ The directory itself is checked in `signup.New`: one that is missing is a wrong 
 The rules in the list above and reading per request are Claude's calls. Lloyd saw them before building, except the refusal of dot names and of links that lead outside, which were added while building (2026-12-04).
 Decided against, serving the directory at `/`, beside the pages: a file named like a future route would shadow it.
 
-### The pages' look
+### Styling the pages
 
 The pages' markup and CSS are written to be styled by an installer, because once an installer's CSS selects a part of the page, that part's name cannot change without breaking their CSS.
-The interface is the eleven variables on `:root` and the selectors in the README's "The pages' look"; a change to any of them is a breaking change.
+The interface is the eleven variables on `:root` and the selectors in the README's "Styling the pages"; a change to any of them is a breaking change.
 
 The CSS in `page.html` is two `<style>` elements, split by what a rule is for:
 
-- **The look** is everything about appearance: colours, spacing, widths, the button's shape. It is one cascade layer, `@layer defaults`, and a rule outside a layer wins over every rule inside one, whatever their selectors. So an installer's `input { ... }` beats the built-in `.field input { ... }`, which it would otherwise lose to on specificity; without the layer every override would need a selector at least as specific as the one it replaces.
-- **What the pages need in order to work** is outside the layer: showing the busy label and spinner in place of the button's label while a signup is sent, and placing the email-in-use dialog over the form with its backdrop. Its selectors start from an id, so a general rule of an installer's, such as one for every `span`, does not undo them, while a rule that names the id still can.
+- **The default styles** are everything about appearance: colours, spacing, widths, the button's shape. They are the first `<style>` element, and all of it is one CSS cascade layer, `@layer defaults`. A rule outside a layer wins over every rule inside one, whatever their selectors. So an installer's `input { ... }` beats the built-in `.field input { ... }`, which it would otherwise lose to on specificity; without the layer every override would need a selector at least as specific as the one it replaces.
+- **What the pages need in order to work** is the second `<style>` element, outside the layer: showing the busy label and spinner in place of the button's label while a signup is sent, and placing the email-in-use dialog over the form with its backdrop. Its selectors start from an id, so a general rule of an installer's, such as one for every `span`, does not undo them, while a rule that names the id still can.
 
-The split exists so that a later setting can leave the look out and keep the rest (see "Open decisions").
+The split exists so that `page.stylesheet.mode: replace` can leave the default styles out and keep the rest.
+
+`page.stylesheet.file` names a file of CSS, and `page.stylesheet.mode` says what becomes of the default styles (keys and modes decided with Lloyd, 2026-12-04):
+
+- `merge`, used if `mode` is not set, keeps the default styles. The file's CSS goes into a third `<style>` element after the page's two, outside any layer, so each of its rules wins over them.
+- `replace` leaves the default styles, the first `<style>` element, out of the page. The variables go with them, since they are set there, and so do the hints' parentheses and `color-scheme`, which is what makes the pages follow the browser's dark theme.
+
+The stylesheet goes into the page, not beside it as a file the page links to, so it needs no assets directory and no entry in `page.sources.stylesheets`, and it applies before the page is first drawn.
+`signup.New()` reads it, so a start, `check` and a reload each see the file as it is then, and a file that cannot be read is an error there, like a page text file.
+The CSS is the installer's own, like a file of page text, and goes in as written, as `template.CSS`.
+One thing cannot go in: the text `</style`, in any case, ends the element wherever it stands, in a comment or a string too, and what followed it would be HTML in the page; `loadStylesheet()` returns an error for a file that has it (Claude's call, not raised by Lloyd).
+`mode` without `file` is an error, as a key the config does not use.
 
 The markup the selectors rely on:
 
 - `<body data-page>` names the page, `signup` or `signup_confirmation`, the keys the config uses, so one stylesheet can treat the pages differently.
 - `<main>` holds everything between an installer's `<header>` and `<footer>`.
-- `<div class="fields">` holds the form's fields and not its button, so a stylesheet can lay the fields out, or draw a box around them, apart from the button. Nothing in the built-in look uses it; it is there from the start because adding it later would take the fields out from under any `#signup` an installer had made a grid (Lloyd, 2026-12-04).
+- `<div class="fields">` holds the form's fields and not its button, so a stylesheet can lay the fields out, or draw a box around them, apart from the button. Nothing in the default styles uses it; it is there from the start because adding it later would take the fields out from under any `#signup` an installer had made a grid (Lloyd, 2026-12-04).
 - Each field is a `<div class="field" data-field="...">` around its label, input and error, with the class `invalid` when it is wrong. The password and its repeat are a field each, both marked when the password is wrong, and the message is under the second; a `<div class="field-group" data-group="password">` holds the two, so a stylesheet can move them or set them side by side as one (Lloyd, 2026-12-04).
 - Built-in and custom text share their markup: the confirmation message is in `div.confirmation` and the sign-in line in `div.signin` whichever it is.
-- The look's rules are scoped to these parts (`.field input`, not `input`), so an `<input>` in an installer's header keeps the browser's look.
+- The rules in the default styles are scoped to these parts (`.field input`, not `input`), so an `<input>` in an installer's header keeps the browser's appearance.
 
 The variables are named for what they set, and a colour's name ends in `-color`, as CSS's own properties do; Lloyd chose `--accent-color` and `--accent-text-color` (2026-12-04). `--accent-text-color` is the colour of text whose background is `--accent-color`, today the Sign up button's, as `--text-color` is to `--background-color`; it replaced `--on-accent-color`, Material Design's form of the name, which needed explaining.
 `--background-color` and `--text-color` default to the system colours `Canvas` and `CanvasText`, which is what the pages showed before they had variables.
 The button's shades for hover and pressed are mixed from `--accent-color` with `color-mix()`, so an installer sets one colour; the message's and the dialog's corners are `--radius` in proportion, as they were before.
 `--button-width` is `100%`, and a narrower button is centred (Lloyd).
-The text boxes keep the browser's own look, so the colour variables do not reach them; giving them a border and background of the look's own would change how the default pages look, which the restructure was not to do.
+The text boxes keep the browser's own appearance, so the colour variables do not reach them; giving them a border and background in the default styles would change the pages' appearance with no custom CSS, which the restructure was not to do.
 
 The restructure changed nothing an eye can see: screenshots of thirteen states of the pages, in the light and the dark theme, were compared before and after in headless Chrome 2026-12-04. The confirmation pages were identical to the pixel; on the form, only the hints differed, in the smoothing of their edges, because their colour is now `--muted-color` where it was the text at 75% opacity.
 The button's hover and pressed shades are not in those screenshots, and differ slightly from the fixed colours they replaced.
@@ -624,5 +635,4 @@ Verified by the live tests, against LLDAP 0.6.3 in Docker and in a real deployme
   Changing the email address is not part of it, since the new address would need verifying, which the service cannot do without mail of its own (see "Revealing that an email address has an account"); changing the password is Authelia's settings page.
 - To do: invites, links an admin gives out that let a person sign up, in place of verifying the address; how they are made and stored, and what each grants, is not decided.
 - Not decided: whether the form should be translatable; its labels, hints and the pieces of "The pages' text" come from the config, and the messages for a wrong field or a refused signup are English and fixed.
-- To do: a stylesheet of the installer's own, as a setting, `page.stylesheet.file` with `page.stylesheet.mode`, `merge` to add it to the built-in look or `replace` to leave the `defaults` layer out (decided with Lloyd, 2026-12-04; see "The pages' look"). Until then a stylesheet is a `<style>` or a `<link>` in a file of page text.
 - Not decided: whether attributes that `setup-lldap` creates for custom fields should be visible to their users in LLDAP; `setup-lldap` creates every attribute hidden and not editable by users, which suits attributes only admins set.

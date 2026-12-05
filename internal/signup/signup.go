@@ -111,22 +111,29 @@ func contentSecurityPolicy(sources config.SourcesConfig) string {
 // exception is a password step or post hook whose on_failure is keep, which
 // leaves the user as it is.
 type Signup struct {
-	cfg     *config.Config
-	dir     Directory
-	step    password.Step
-	texts   *texts
-	policy  string // the Content-Security-Policy header
-	limiter *Limiter
-	proxies []netip.Prefix
-	log     *slog.Logger
-	now     func() time.Time
+	cfg   *config.Config
+	dir   Directory
+	step  password.Step
+	texts *texts
+	// stylesheet is the CSS of page.stylesheet.file, "" with none.
+	stylesheet template.CSS
+	policy     string // the Content-Security-Policy header
+	limiter    *Limiter
+	proxies    []netip.Prefix
+	log        *slog.Logger
+	now        func() time.Time
 }
 
-// New reads the files the config's page text names, and fails if a piece
-// of that text cannot be shown, or if the assets directory the config
-// names is missing; it contacts nothing.
+// New reads the files the config's page text names, and the stylesheet,
+// and fails if a piece of that text cannot be shown, if the stylesheet
+// cannot go into the page, or if the assets directory the config names is
+// missing; it contacts nothing.
 func New(cfg *config.Config, dir Directory, step password.Step, log *slog.Logger) (*Signup, error) {
 	texts, err := loadTexts(cfg)
+	if err != nil {
+		return nil, err
+	}
+	stylesheet, err := loadStylesheet(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -134,15 +141,16 @@ func New(cfg *config.Config, dir Directory, step password.Step, log *slog.Logger
 		return nil, err
 	}
 	return &Signup{
-		cfg:     cfg,
-		dir:     dir,
-		step:    step,
-		texts:   texts,
-		policy:  contentSecurityPolicy(cfg.Page.Sources),
-		limiter: NewLimiter(time.Duration(cfg.Limits.Window), cfg.Limits.PerAddress, cfg.Limits.Total),
-		proxies: cfg.Proxies(),
-		log:     log,
-		now:     time.Now,
+		cfg:        cfg,
+		dir:        dir,
+		step:       step,
+		texts:      texts,
+		stylesheet: stylesheet,
+		policy:     contentSecurityPolicy(cfg.Page.Sources),
+		limiter:    NewLimiter(time.Duration(cfg.Limits.Window), cfg.Limits.PerAddress, cfg.Limits.Total),
+		proxies:    cfg.Proxies(),
+		log:        log,
+		now:        time.Now,
 	}, nil
 }
 
@@ -213,6 +221,11 @@ type pageData struct {
 	Kept              bool
 	MinPasswordLength int
 	Script            template.JS
+	// Stylesheet is the installer's CSS, after the page's own; with
+	// ReplaceDefaults the page leaves out its default styles, so the
+	// stylesheet styles it from plain HTML.
+	Stylesheet      template.CSS
+	ReplaceDefaults bool
 }
 
 // fieldView is one field as the page shows it.
@@ -245,6 +258,8 @@ func (s *Signup) render(w http.ResponseWriter, status int, sub submission, d pag
 	d.Email = sub.email()
 	d.MinPasswordLength = config.MinPasswordLength
 	d.Script = template.JS(pageScript)
+	d.Stylesheet = s.stylesheet
+	d.ReplaceDefaults = s.cfg.Page.Stylesheet.Mode == config.StylesheetReplace
 	for _, f := range s.cfg.Fields() {
 		v := fieldView{Field: f, Value: sub.values[f.Name], Error: sub.errors[f.Name]}
 		switch f.Builtin {

@@ -41,6 +41,9 @@ page:
     images: [self, data, 'https://cdn.example.com']
     fonts: []
     stylesheets: ['https://cdn.example.com']
+  stylesheet:
+    file: /etc/lldap-self-service/style.css
+    mode: replace
   signup:
     browser_title: Join
     title: Join us
@@ -65,6 +68,8 @@ login_url: https://home.example.com
 page:
   assets:
     directory: /etc/lldap-self-service/assets
+  stylesheet:
+    file: /etc/lldap-self-service/style.css
   signup:
     title_file: /etc/lldap-self-service/title.html
     header_file: /etc/lldap-self-service/header.html
@@ -171,9 +176,9 @@ func TestShowSaysWhereValuesCameFrom(t *testing.T) {
 			"after: 0 # cleanup is off",
 			"images: [self] # default",
 			"stylesheets: [self] # default",
-		}, []string{"\n  url: https://login.example.com #", "hooks:", "assets:"}},
-		{"page files", []string{"directory: /etc/lldap-self-service/assets\n", "url_path: /assets # default"}, nil},
-		{"page text", []string{"url_path: /public\n", "images: [self, data, 'https://cdn.example.com']\n", "fonts: []\n", "stylesheets: ['https://cdn.example.com']\n"}, nil},
+		}, []string{"\n  url: https://login.example.com #", "hooks:", "assets:", "stylesheet:"}},
+		{"page files", []string{"directory: /etc/lldap-self-service/assets\n", "url_path: /assets # default", "file: /etc/lldap-self-service/style.css\n", "mode: merge # default"}, nil},
+		{"page text", []string{"url_path: /public\n", "mode: replace\n", "images: [self, data, 'https://cdn.example.com']\n", "fonts: []\n", "stylesheets: ['https://cdn.example.com']\n"}, nil},
 		{"only login_url", []string{
 			"url: https://auth.example.com # from login_url, without its query",
 			"cleanup: # ignored: cleanup is off",

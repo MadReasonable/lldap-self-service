@@ -77,6 +77,10 @@
 # HTML can use them: <img src="assets/logo.png">. Everything in the
 # directory is public. A relative directory is relative to this file's
 # folder. Left out, the service serves no files.
+# page.stylesheet.file names a file of CSS that the service puts into both
+# pages. With mode merge, which is used if mode is left out, its rules win
+# over the pages' default styles; with mode replace, the default styles
+# are left out. A relative file is relative to this file's folder.
 #page:
 #  assets:
 #    directory: assets
@@ -85,6 +89,9 @@
 #    images: [self]
 #    fonts: [self]
 #    stylesheets: [self]
+#  stylesheet:
+#    file: style.css
+#    mode: merge
 #  signup:
 #    browser_title: Sign up
 #    title: Sign up
