@@ -137,8 +137,8 @@
 {{if .EmailInUse}}
 <dialog open id="email-in-use" aria-labelledby="in-use-title">
   <h2 id="in-use-title">You may already have an account</h2>
-  <p>The email address <strong>{{.Email}}</strong> already has an account, so a new one was not created.</p>
-  <p>Sign in with it, or reset its password if you have forgotten it.</p>
+  <p>The email address <strong>{{.Email}}</strong> already has an account.</p>
+  <p>Sign in, or reset the password if you have forgotten it.</p>
   <form method="dialog" class="actions">
     {{with .LoginURL}}<a href="{{.}}">Go to the sign-in page</a>{{else}}<span></span>{{end}}
     <button type="submit">Cancel</button>
